@@ -1,0 +1,224 @@
+mod barcode;
+
+import ( std.io )
+
+/**
+ * Interleaved 2 of 5: pairs of digits, the first of each pair in the bars and the second in the spaces between them, each
+ * digit five elements, two of them wide. ITF-14 is 14 digits with a check digit (cartons, GTIN-14). JsBarcode's ITF and ITF14.
+ *
+ *     itf_encoder.itf14_check_digit("9876543210921")     // 3
+ */
+class itf_encoder {
+    /** the wide (1) and narrow (0) elements of the digits 0 to 9 */
+    private static binaries : string[] = new string[] {
+        "00110", "10001", "01001", "11000", "00101", "10100", "01100", "00011", "10010", "01010"
+    };
+
+    /** the check digit of an ITF-14 from its first 13 digits */
+    static def itf14_check_digit(number: string) : _int64 {
+        sum : _int64 = 0;
+        for(i : _int64 = 0; i < 13; i++) { sum += barcode_text.digit(number, i) * (3 - (i % 2) * 2); }
+        return (sum + 9) / 10 * 10 - sum;
+    }
+
+    /** an ITF's data: an even number of digits */
+    static def itf_data(input: string) : string {
+        barcode_text.require_digits("ITF", input);
+        if(input.size() % 2 != 0) { barcode_text.refuse("ITF", input, "it takes an even number of digits (they are encoded in pairs), not " + input.size()); }
+        return input;
+    }
+
+    /** an ITF-14's data: 13 digits get their check digit, 14 are checked */
+    static def itf14_data(input: string) : string {
+        barcode_text.require_digits("ITF-14", input);
+        if(input.size() == 13) { return input + itf14_check_digit(input); }
+        if(input.size() != 14) { barcode_text.refuse("ITF-14", input, "it takes 13 digits (the check digit is added) or 14, not " + input.size()); }
+        expected : _int64 = itf14_check_digit(input);
+        given : _int64 = barcode_text.digit(input, 13);
+        if(expected != given) { barcode_text.refuse("ITF-14", input, "the check digit is " + expected + ", not " + given); }
+        return input;
+    }
+
+    /** the modules of a pair of digits: the first one's elements as bars, the second one's as the spaces between */
+    static def encode_pair(first: _int64, second: _int64) : string {
+        bars : string = binaries[first];
+        spaces : string = binaries[second];
+        made := new string_builder();
+        for(i : _int64 = 0; i < 5; i++) {
+            made.append(bars.at(i).value == 49 ? "111" : "1");
+            made.append(spaces.at(i).value == 49 ? "000" : "0");
+        }
+        return made.build();
+    }
+
+    /** the barcode of checked data: start, the pairs, end */
+    static def encode(kind: symbology, data: string, options: bar_options) : barcode_symbol {
+        made := new string_builder();
+        made.append("1010");
+        for(i : _int64 = 0; i + 1 < data.size(); i += 2) {
+            made.append(encode_pair(barcode_text.digit(data, i), barcode_text.digit(data, i + 1)));
+        }
+        made.append("11101");
+        modules : string = made.build();
+        text : string = options.text.size() > 0 ? options.text : data;
+        parts := new list<bar_part>();
+        parts.add(new bar_part(modules, text));
+        return new barcode_symbol(kind, data, text, parts, modules);
+    }
+}
+
+/**
+ * MSI Plessey: digits, each its four bits as 100 (0) or 110 (1), between a start and an end. The variants add check digits:
+ * msi10 one modulo 10 (Luhn), msi11 one modulo 11 (which is "10" when the remainder asks for it, as in JsBarcode), msi1010
+ * two modulo 10, msi1110 modulo 11 then modulo 10. The check digits are printed with the number. JsBarcode's MSI family.
+ *
+ *     msi_encoder.mod10("1234567")     // 4
+ *     msi_encoder.mod11("12345678")    // 5
+ */
+class msi_encoder {
+    /** the modulo 10 (Luhn) check digit of a number */
+    static def mod10(number: string) : _int64 {
+        sum : _int64 = 0;
+        size : _int64 = number.size();
+        for(i : _int64 = 0; i < size; i++) {
+            n : _int64 = barcode_text.digit(number, i);
+            if((i + size) % 2 == 0) { sum += n; }
+            else { sum += (n * 2) % 10 + (n * 2) / 10; }
+        }
+        return (10 - sum % 10) % 10;
+    }
+
+    /** the modulo 11 check value of a number, weights 2 to 7 from the right; 10 is written as the two digits "10" */
+    static def mod11(number: string) : _int64 {
+        sum : _int64 = 0;
+        size : _int64 = number.size();
+        for(i : _int64 = 0; i < size; i++) {
+            sum += (2 + i % 6) * barcode_text.digit(number, size - 1 - i);
+        }
+        return (11 - sum % 11) % 11;
+    }
+
+    /** the data of an MSI variant: digits, with the variant's check digits added */
+    static def data_of(kind: symbology, input: string) : string {
+        barcode_text.require_digits("MSI", input);
+        when(kind) {
+            symbology.msi10 -> { return input + mod10(input); }
+            symbology.msi11 -> { return input + mod11(input); }
+            symbology.msi1010 -> { once : string = input + mod10(input); return once + mod10(once); }
+            symbology.msi1110 -> { once : string = input + mod11(input); return once + mod10(once); }
+        }
+        return input;
+    }
+
+    /** the barcode of data with its check digits */
+    static def encode(kind: symbology, data: string, options: bar_options) : barcode_symbol {
+        made := new string_builder();
+        made.append("110");
+        for(i : _int64 = 0; i < data.size(); i++) {
+            d : _int64 = barcode_text.digit(data, i);
+            for(bit : _int64 = 3; bit >= 0; bit--) {
+                made.append(((d >> bit) & 1) == 1 ? "110" : "100");
+            }
+        }
+        made.append("1001");
+        modules : string = made.build();
+        text : string = options.text.size() > 0 ? options.text : data;
+        parts := new list<bar_part>();
+        parts.add(new bar_part(modules, text));
+        return new barcode_symbol(kind, data, text, parts, modules);
+    }
+}
+
+/**
+ * Codabar: digits and - $ : / . +, between a start and a stop letter A, B, C or D (both A when the text has none). Each
+ * character is seven elements; a narrow space separates them. The letters are not printed. JsBarcode's codabar.
+ */
+class codabar_encoder {
+    private static characters : string = "0123456789-$:/.+ABCD";
+    private static encodings : string[] = new string[] {
+        "101010011", "101011001", "101001011", "110010101", "101101001", "110101001", "100101011", "100101101",
+        "100110101", "110100101", "101001101", "101100101", "1101011011", "1101101011", "1101101101", "1011011011",
+        "1011001001", "1001001011", "1010010011", "1010011001"
+    };
+
+    private static def index_of(c: _int64) : _int64 {
+        for(i : _int64 = 0; i < characters.size(); i++) { if(characters.at(i).value == c) { return i; } }
+        return 0 - 1;
+    }
+
+    private static def is_letter(c: _int64) : bool { return c >= 65 && c <= 68; }
+
+    /**
+     * a Codabar's data: the text in capitals with its start and stop letters; a text of only digits and signs gets A at both
+     * ends. Throws barcode_exception for a character Codabar does not have, a missing start or stop, or nothing between them.
+     */
+    static def data_of(input: string) : string {
+        codes := barcode_text.codes_of(input);
+        plain : bool = sizeof(codes) > 0;
+        foreach(c in codes) { if(index_of(c) < 0 || index_of(c) >= 16) { plain = false; } }
+        data : string = plain ? "A" + input + "A" : io_strings.to_upper(input);
+        codes = barcode_text.codes_of(data);
+        for(i : _int64 = 0; i < sizeof(codes); i++) {
+            if(index_of(codes[i]) < 0) {
+                barcode_text.refuse("Codabar", input, "it holds digits and - $ : / . + between start and stop letters A to D, and character "
+                    + barcode_text.place(data, i) + " is " + barcode_text.shown(data, i));
+            }
+        }
+        if(sizeof(codes) < 3 || !is_letter(codes[0]) || !is_letter(codes[sizeof(codes) - 1])) {
+            barcode_text.refuse("Codabar", input, "it starts and ends with one of the letters A to D (or has neither, and gets A at both ends), with something between");
+        }
+        for(i : _int64 = 1; i < sizeof(codes) - 1; i++) {
+            if(is_letter(codes[i])) {
+                barcode_text.refuse("Codabar", input, "the letters A to D are the start and stop, and character " + barcode_text.place(data, i) + " is a letter in the middle");
+            }
+        }
+        return data;
+    }
+
+    /** the barcode of checked data */
+    static def encode(data: string, options: bar_options) : barcode_symbol {
+        codes := barcode_text.codes_of(data);
+        made := new string_builder();
+        printed := new list<_int64>();
+        for(i : _int64 = 0; i < sizeof(codes); i++) {
+            made.append(encodings[index_of(codes[i])]);
+            if(i != sizeof(codes) - 1) { made.append("0"); }
+            if(!is_letter(codes[i])) { printed.add(codes[i]); }
+        }
+        modules : string = made.build();
+        text : string = options.text.size() > 0 ? options.text : barcode_text.text_of(printed);
+        parts := new list<bar_part>();
+        parts.add(new bar_part(modules, text));
+        return new barcode_symbol(symbology.codabar, data, text, parts, modules);
+    }
+}
+
+/**
+ * Pharmacode (Laetus): a number from 3 to 131070 as thin and thick bars, read from the right as powers of two. Used on
+ * medicine packaging. JsBarcode's pharmacode.
+ */
+class pharmacode_encoder {
+    /** a pharmacode's data: digits, a number from 3 to 131070 */
+    static def data_of(input: string) : string {
+        barcode_text.require_digits("Pharmacode", input);
+        if(input.size() > 6 || io_strings.parse_number(input) < 3 || io_strings.parse_number(input) > 131070) {
+            barcode_text.refuse("Pharmacode", input, "it takes a number from 3 to 131070");
+        }
+        return input;
+    }
+
+    /** the barcode of a checked number */
+    static def encode(data: string, options: bar_options) : barcode_symbol {
+        z : _int64 = io_strings.parse_number(data) as _int64;
+        result : string = "";
+        while(z != 0) {
+            if(z % 2 == 0) { result = "11100" + result; z = (z - 2) / 2; }
+            else { result = "100" + result; z = (z - 1) / 2; }
+        }
+        modules : string = result.substring(0, result.size() - 2);
+        text : string = options.text.size() > 0 ? options.text : data;
+        parts := new list<bar_part>();
+        parts.add(new bar_part(modules, text));
+        return new barcode_symbol(symbology.pharmacode, data, text, parts, modules);
+    }
+}

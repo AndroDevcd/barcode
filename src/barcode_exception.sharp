@@ -1,0 +1,57 @@
+mod barcode;
+
+/**
+ * Thrown when a text cannot become the barcode asked for: a wrong length, a check digit that does not match, a character the
+ * symbology cannot encode, a setting that belongs to another symbology. The message says which, and with what. It is an
+ * illegal_argument_exception.
+ *
+ *     try { barcode.ean13("5901234123458"); }
+ *     catch(e: barcode_exception) { println(e.get_message()); }
+ *     // EAN-13 "5901234123458": the check digit is 7, not 8
+ */
+class barcode_exception base illegal_argument_exception {
+    public barcode_exception(message: string) -> base(message) {
+    }
+}
+
+/**
+ * The symbologies (kinds of barcode) this package writes, one for each of JsBarcode's encoders. A program names one only when
+ * it uses the lower layer (`barcode_encoders`); the `barcode` class has a function for each (`barcode.ean13(...)`).
+ *
+ *     code128             Code 128, the code set chosen per piece of the text (A, B or C, switching as needed)
+ *     code128a/b/c        Code 128 held to one code set
+ *     ean13, ean8         EAN-13 and EAN-8 (the check digit added when it is left off)
+ *     ean5, ean2          the five and two digit add-ons printed beside an EAN-13 or UPC-A
+ *     upc, upce           UPC-A (12 digits) and UPC-E (the 6 digit short form)
+ *     code39              Code 39 (digits, capitals and - . space $ / + %), with an optional mod 43 check character
+ *     code93              Code 93, the same characters as Code 39, two check characters
+ *     code93_full_ascii   Code 93 for all of ASCII (the other characters as shift pairs)
+ *     itf, itf14          Interleaved 2 of 5 (pairs of digits) and ITF-14 (14 digits with a check digit)
+ *     codabar             Codabar (digits and - $ : / . +, between start and stop letters A to D)
+ *     msi                 MSI Plessey without a check digit; msi10, msi11, msi1010, msi1110 with one or two
+ *     pharmacode          Pharmacode (Laetus), a number from 3 to 131070
+ */
+enum symbology {
+    code128,
+    code128a,
+    code128b,
+    code128c,
+    ean13,
+    ean8,
+    ean5,
+    ean2,
+    upc,
+    upce,
+    code39,
+    code93,
+    code93_full_ascii,
+    itf,
+    itf14,
+    codabar,
+    msi,
+    msi10,
+    msi11,
+    msi1010,
+    msi1110,
+    pharmacode
+};

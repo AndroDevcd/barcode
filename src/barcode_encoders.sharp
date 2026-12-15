@@ -1,0 +1,94 @@
+mod barcode;
+
+/**
+ * The lower layer's door: every symbology's check and encoder behind two calls. `data_of` checks a text for a symbology and
+ * returns the data it encodes (the check digit added where JsBarcode adds it, capitals for Code 39 and Codabar, the start and
+ * stop letters of Codabar); `encode` turns that data and a bar_options into the barcode's pieces.
+ *
+ *     data := barcode_encoders.data_of(symbology.ean13, "590123412345");       // "5901234123457"
+ *     s := barcode_encoders.encode(symbology.ean13, data, new bar_options());
+ *     println(s.bars());
+ *
+ * The encoder classes under it are public too: code128_encoder, ean_encoder, code39_encoder, code93_encoder, itf_encoder,
+ * msi_encoder, codabar_encoder, pharmacode_encoder.
+ */
+class barcode_encoders {
+    /** `input` checked for `kind`, as the data it encodes; throws barcode_exception saying what is wrong */
+    static def data_of(kind: symbology, input: string) : string {
+        when(kind) {
+            symbology.code128, symbology.code128a, symbology.code128b, symbology.code128c -> {
+                code128_encoder.prepare(kind, input);
+                return input;
+            }
+            symbology.ean13 -> { return ean_encoder.ean13_data(input); }
+            symbology.ean8 -> { return ean_encoder.ean8_data(input); }
+            symbology.ean5 -> { return ean_encoder.ean5_data(input); }
+            symbology.ean2 -> { return ean_encoder.ean2_data(input); }
+            symbology.upc -> { return ean_encoder.upc_data(input); }
+            symbology.upce -> { return ean_encoder.upce_data(input); }
+            symbology.code39 -> { return code39_encoder.data_of(input); }
+            symbology.code93 -> { return code93_encoder.data_of(input, false); }
+            symbology.code93_full_ascii -> { return code93_encoder.data_of(input, true); }
+            symbology.itf -> { return itf_encoder.itf_data(input); }
+            symbology.itf14 -> { return itf_encoder.itf14_data(input); }
+            symbology.codabar -> { return codabar_encoder.data_of(input); }
+            symbology.pharmacode -> { return pharmacode_encoder.data_of(input); }
+        }
+        return msi_encoder.data_of(kind, input);
+    }
+
+    /** the barcode of data checked by `data_of`, encoded with `options` (the text, flat, ean128, mod43, last_char, sizes) */
+    static def encode(kind: symbology, data: string, options: bar_options) : barcode_symbol {
+        when(kind) {
+            symbology.code128, symbology.code128a, symbology.code128b, symbology.code128c -> {
+                prepared := code128_encoder.prepare(kind, data);
+                modules : string = code128_encoder.encode(prepared, options.ean128);
+                text : string = options.text.size() > 0 ? options.text : code128_encoder.display_text(prepared);
+                parts := new list<bar_part>();
+                parts.add(new bar_part(modules, text));
+                return new barcode_symbol(kind, data, text, parts, modules);
+            }
+            symbology.ean13 -> { return ean_encoder.ean13(data, options); }
+            symbology.ean8 -> { return ean_encoder.ean8(data, options); }
+            symbology.ean5 -> { return ean_encoder.ean5(data, options); }
+            symbology.ean2 -> { return ean_encoder.ean2(data, options); }
+            symbology.upc -> { return ean_encoder.upc(data, options); }
+            symbology.upce -> { return ean_encoder.upce(data, options); }
+            symbology.code39 -> { return code39_encoder.encode(data, options); }
+            symbology.code93 -> { return code93_encoder.encode(data, false, options); }
+            symbology.code93_full_ascii -> { return code93_encoder.encode(data, true, options); }
+            symbology.itf, symbology.itf14 -> { return itf_encoder.encode(kind, data, options); }
+            symbology.codabar -> { return codabar_encoder.encode(data, options); }
+            symbology.pharmacode -> { return pharmacode_encoder.encode(data, options); }
+        }
+        return msi_encoder.encode(kind, data, options);
+    }
+
+    /** the name of a symbology as people write it: "EAN-13", "Code 128 B", "UPC-E" */
+    static def name_of(kind: symbology) : string {
+        when(kind) {
+            symbology.code128 -> { return "Code 128"; }
+            symbology.code128a -> { return "Code 128 A"; }
+            symbology.code128b -> { return "Code 128 B"; }
+            symbology.code128c -> { return "Code 128 C"; }
+            symbology.ean13 -> { return "EAN-13"; }
+            symbology.ean8 -> { return "EAN-8"; }
+            symbology.ean5 -> { return "EAN-5"; }
+            symbology.ean2 -> { return "EAN-2"; }
+            symbology.upc -> { return "UPC-A"; }
+            symbology.upce -> { return "UPC-E"; }
+            symbology.code39 -> { return "Code 39"; }
+            symbology.code93 -> { return "Code 93"; }
+            symbology.code93_full_ascii -> { return "Code 93 full ASCII"; }
+            symbology.itf -> { return "ITF"; }
+            symbology.itf14 -> { return "ITF-14"; }
+            symbology.codabar -> { return "Codabar"; }
+            symbology.msi -> { return "MSI"; }
+            symbology.msi10 -> { return "MSI mod 10"; }
+            symbology.msi11 -> { return "MSI mod 11"; }
+            symbology.msi1010 -> { return "MSI mod 10 mod 10"; }
+            symbology.msi1110 -> { return "MSI mod 11 mod 10"; }
+        }
+        return "Pharmacode";
+    }
+}

@@ -1,0 +1,267 @@
+mod barcode;
+
+import ( std.io, std.image )
+
+/**
+ * Barcodes: a text or a number becomes a barcode, and the barcode an SVG, a PNG, a picture or its bar pattern.
+ *
+ *     barcode.ean13("9780306406157").to_png("isbn.png");             // the digits under the bars, guards longer, as on a book
+ *     barcode.code128("SHIP-4471-AX").height(80).to_svg("label.svg");
+ *     svg := barcode.upc("036000291452").to_svg();                   // a string
+ *     println(barcode.ean8("9638507").bars());                         // 1010001011010111101111010110111010101001110111001010001001011100101
+ *     barcode.of("any text").to_png("code.png");                      // Code 128, the code sets chosen for the text
+ *
+ * One function a symbology: `code128` (and `code128a`, `code128b`, `code128c` held to one code set), `ean13`, `ean8`, `ean5`,
+ * `ean2`, `upc`, `upce`, `code39`, `code93`, `code93_full_ascii`, `itf`, `itf14`, `codabar`, `msi` (and `msi10`, `msi11`,
+ * `msi1010`, `msi1110` with check digits), `pharmacode`. A check digit left off is worked out (EAN-13, EAN-8, UPC-A, UPC-E,
+ * ITF-14); one that is given is checked. A text the symbology cannot hold - a wrong length, a wrong check digit, a character
+ * it does not have - throws barcode_exception with what is wrong, at the call that makes the barcode.
+ *
+ * Every setting returns the barcode, so calls chain; sizes are pixels:
+ *
+ *     scale(n)               the width of the narrowest bar (2)
+ *     height(n)              the height of the bars (100)
+ *     margin(n)              the space on every side (10); margin_top, margin_bottom, margin_left, margin_right one side
+ *     dark(c), light(c)      the bars and the background, 0xRRGGBBAA (black, white); an alpha of 0 leaves the background out
+ *     font_size(n)           the text's size (20); EAN and UPC keep it at ten times the scale at most, to fit their guards
+ *     text_margin(n)         between the bars and the text (2)
+ *     text(s)                print this instead of the data;  no_text() prints none
+ *     text_top()             the text above the bars;  text_left(), text_right() at an edge instead of in the middle
+ *     font(name), bold()     the font family the SVG names (monospace), and bold
+ *     flat()                 EAN and UPC with the guards as long as the rest and the text in one piece
+ *     ean128()               Code 128 as GS1-128 (an FNC1 first)
+ *     mod43()                Code 39 with its check character
+ *     last_char(s)           a character printed after an EAN-13, such as ">"
+ *     then(other), gap(n)    another barcode beside this one (an EAN-5 add-on), n modules of space before it
+ *
+ * The bars are JsBarcode's for the same text and settings (its tests are this package's tests); the layout is its renderers'.
+ * Java's analogue is ZXing's one-dimensional writers or Barcode4J, Go's is boombuler/barcode, Python's is python-barcode.
+ */
+class barcode {
+    private kind_value : symbology;
+    private data_value : string;
+    private options : bar_options = new bar_options();
+    private links : list<barcode_link> = new list<barcode_link>();
+
+    private barcode(kind: symbology, data: string) {
+        kind_value = kind;
+        data_value = data;
+    }
+
+    private static def made(kind: symbology, input: string) : barcode {
+        return new barcode(kind, barcode_encoders.data_of(kind, input));
+    }
+
+    /** a Code 128 of `text`, the code sets chosen for it: the barcode for any text */
+    static def of(text: string) : barcode { return made(symbology.code128, text); }
+
+    /** Code 128 of any ASCII text, switching between code sets A, B and C as the text asks (JsBarcode's CODE128) */
+    static def code128(text: string) : barcode { return made(symbology.code128, text); }
+    /** Code 128 in code set A only: capitals, digits, punctuation, control characters */
+    static def code128a(text: string) : barcode { return made(symbology.code128a, text); }
+    /** Code 128 in code set B only: the printable ASCII characters */
+    static def code128b(text: string) : barcode { return made(symbology.code128b, text); }
+    /** Code 128 in code set C only: an even number of digits */
+    static def code128c(text: string) : barcode { return made(symbology.code128c, text); }
+
+    /** EAN-13 of 12 digits (the check digit is added) or 13 (it is checked) */
+    static def ean13(digits: string) : barcode { return made(symbology.ean13, digits); }
+    /** EAN-8 of 7 digits (the check digit is added) or 8 (it is checked) */
+    static def ean8(digits: string) : barcode { return made(symbology.ean8, digits); }
+    /** the EAN-5 add-on of 5 digits (a book's price beside its ISBN) */
+    static def ean5(digits: string) : barcode { return made(symbology.ean5, digits); }
+    /** the EAN-2 add-on of 2 digits (a magazine's issue) */
+    static def ean2(digits: string) : barcode { return made(symbology.ean2, digits); }
+    /** UPC-A of 11 digits (the check digit is added) or 12 (it is checked) */
+    static def upc(digits: string) : barcode { return made(symbology.upc, digits); }
+    /** UPC-E of 6 digits (number system 0) or 8 (number system, six digits, check digit, which is checked) */
+    static def upce(digits: string) : barcode { return made(symbology.upce, digits); }
+
+    /** Code 39 of digits, letters (written as capitals) and - . space $ / + % */
+    static def code39(text: string) : barcode { return made(symbology.code39, text); }
+    /** Code 93 of digits, capitals and - . space $ / + % */
+    static def code93(text: string) : barcode { return made(symbology.code93, text); }
+    /** Code 93 of any ASCII text, the characters it does not have as shift pairs */
+    static def code93_full_ascii(text: string) : barcode { return made(symbology.code93_full_ascii, text); }
+
+    /** Interleaved 2 of 5 of an even number of digits */
+    static def itf(digits: string) : barcode { return made(symbology.itf, digits); }
+    /** ITF-14 of 13 digits (the check digit is added) or 14 (it is checked) */
+    static def itf14(digits: string) : barcode { return made(symbology.itf14, digits); }
+
+    /** Codabar of digits and - $ : / . +, between start and stop letters A to D (A and A when the text has none) */
+    static def codabar(text: string) : barcode { return made(symbology.codabar, text); }
+
+    /** MSI Plessey of digits, no check digit */
+    static def msi(digits: string) : barcode { return made(symbology.msi, digits); }
+    /** MSI with a modulo 10 check digit */
+    static def msi10(digits: string) : barcode { return made(symbology.msi10, digits); }
+    /** MSI with a modulo 11 check digit ("10" when the remainder asks for ten) */
+    static def msi11(digits: string) : barcode { return made(symbology.msi11, digits); }
+    /** MSI with two modulo 10 check digits */
+    static def msi1010(digits: string) : barcode { return made(symbology.msi1010, digits); }
+    /** MSI with a modulo 11 and then a modulo 10 check digit */
+    static def msi1110(digits: string) : barcode { return made(symbology.msi1110, digits); }
+
+    /** Pharmacode of a number from 3 to 131070 */
+    static def pharmacode(number: _int64) : barcode { return made(symbology.pharmacode, "" + number); }
+    /** Pharmacode of a number from 3 to 131070, written in digits */
+    static def pharmacode(digits: string) : barcode { return made(symbology.pharmacode, digits); }
+
+    // ---------------------------------------------------------------- settings
+
+    private def refuse(what: string) {
+        throw new barcode_exception(barcode_encoders.name_of(kind_value) + " " + barcode_text.quoted(data_value) + ": " + what);
+    }
+
+    private def at_least(value: _int64, least: _int64, what: string) {
+        if(value < least) { refuse(what + " is " + least + " or more, not " + value); }
+    }
+
+    /** the width of the narrowest bar in pixels (2); 1 or more */
+    def scale(pixels: _int64) : self { at_least(pixels, 1, "the scale"); options.scale = pixels; return self; }
+    /** the height of the bars in pixels (100) */
+    def height(pixels: _int64) : self { at_least(pixels, 1, "the height"); options.height = pixels; return self; }
+    /** the space around the barcode in pixels, on every side (10) */
+    def margin(pixels: _int64) : self {
+        at_least(pixels, 0, "the margin");
+        options.margin_top = pixels; options.margin_bottom = pixels; options.margin_left = pixels; options.margin_right = pixels;
+        return self;
+    }
+    /** the space above */
+    def margin_top(pixels: _int64) : self { at_least(pixels, 0, "the margin"); options.margin_top = pixels; return self; }
+    /** the space below */
+    def margin_bottom(pixels: _int64) : self { at_least(pixels, 0, "the margin"); options.margin_bottom = pixels; return self; }
+    /** the space on the left */
+    def margin_left(pixels: _int64) : self { at_least(pixels, 0, "the margin"); options.margin_left = pixels; return self; }
+    /** the space on the right */
+    def margin_right(pixels: _int64) : self { at_least(pixels, 0, "the margin"); options.margin_right = pixels; return self; }
+    /** the colour of the bars and the text, 0xRRGGBBAA (opaque black) */
+    def dark(color: _int64) : self { options.dark = color & 0xFFFFFFFF; return self; }
+    /** the colour of the background, 0xRRGGBBAA (opaque white); an alpha of 0 leaves the background out */
+    def light(color: _int64) : self { options.light = color & 0xFFFFFFFF; return self; }
+    /** the size of the text in pixels (20) */
+    def font_size(pixels: _int64) : self { at_least(pixels, 1, "the font size"); options.font_size = pixels; return self; }
+    /** the font family the SVG names ("monospace"); the PNG draws its own bitmap font */
+    def font(family: string) : self { options.font = family; return self; }
+    /** bold text */
+    def bold() : self { options.bold = true; return self; }
+    /** the space between the bars and the text in pixels (2) */
+    def text_margin(pixels: _int64) : self { at_least(pixels, 0, "the text margin"); options.text_margin = pixels; return self; }
+    /** print `words` instead of the data (EAN and UPC split it around their guards as they split the digits) */
+    def text(words: string) : self { options.text = words; return self; }
+    /** print no text */
+    def no_text() : self { options.show_text = false; return self; }
+    /** the text above the bars instead of below */
+    def text_top() : self { options.text_on_top = true; return self; }
+    /** the text at the left edge instead of in the middle */
+    def text_left() : self { options.align = bar_text_align.left; return self; }
+    /** the text at the right edge instead of in the middle */
+    def text_right() : self { options.align = bar_text_align.right; return self; }
+
+    /** EAN-13, EAN-8, UPC-A or UPC-E with every bar the same length and the text in one piece under them */
+    def flat() : self {
+        if(kind_value != symbology.ean13 && kind_value != symbology.ean8 && kind_value != symbology.upc && kind_value != symbology.upce) {
+            refuse("flat() is for EAN-13, EAN-8, UPC-A and UPC-E, whose guard bars are longer");
+        }
+        options.flat = true;
+        return self;
+    }
+
+    /** Code 128 as GS1-128 (EAN-128): an FNC1 after the start */
+    def ean128() : self {
+        if(kind_value != symbology.code128 && kind_value != symbology.code128a && kind_value != symbology.code128b && kind_value != symbology.code128c) {
+            refuse("ean128() is for Code 128");
+        }
+        options.ean128 = true;
+        return self;
+    }
+
+    /** Code 39 with its modulo 43 check character after the text */
+    def mod43() : self {
+        if(kind_value != symbology.code39) { refuse("mod43() is for Code 39"); }
+        options.mod43 = true;
+        return self;
+    }
+
+    /** a character printed after an EAN-13, outside the bars (">" marks the quiet zone on some labels) */
+    def last_char(words: string) : self {
+        if(kind_value != symbology.ean13) { refuse("last_char() is for EAN-13"); }
+        options.last_char = words;
+        return self;
+    }
+
+    /** `other` drawn to the right of this barcode (and of what was put beside it before), with its own settings */
+    def then(other: barcode) : self {
+        links.add(new barcode_link(other, 0));
+        return self;
+    }
+
+    /** `modules` modules of space (each `scale` pixels) before what comes next, as JsBarcode's blank() */
+    def gap(modules: _int64) : self {
+        if(modules < 0) { refuse("the gap is 0 modules or more, not " + modules); }
+        links.add(new barcode_link(null, modules));
+        return self;
+    }
+
+    // ---------------------------------------------------------------- outputs
+
+    /** the encoded barcode: its data with the check digits added, its text and its pieces */
+    def encode() : barcode_symbol {
+        return barcode_encoders.encode(kind_value, data_value, options);
+    }
+
+    /** the bar pattern: `size()` modules, `dark(i)`, printed as ones and zeros */
+    def bars() : bar_pattern {
+        return encode().bars();
+    }
+
+    /** the pieces of this barcode and of those beside it, each with the settings it is drawn with */
+    def pieces() : list<bar_piece> {
+        made := barcode_render.pieces(encode(), options);
+        foreach(link in links) {
+            with(link.other) as other {
+                made.add_all(other.pieces());
+            } else {
+                made.add(new bar_piece(new bar_part(character.repeat(48, link.gap), ""), options.copy()));
+            }
+        }
+        return made;
+    }
+
+    /** the barcode as an SVG document (see barcode_render.svg) */
+    def to_svg() : string {
+        return barcode_render.svg(pieces(), options);
+    }
+
+    /** write the barcode as an SVG file at `path` (made or replaced) */
+    def to_svg(path: string) {
+        new file(path).write_text(to_svg());
+    }
+
+    /** the barcode as a std.image picture, to draw on or to save in another format */
+    def to_image() : image {
+        return barcode_render.picture(pieces(), options);
+    }
+
+    /** the barcode as the bytes of a PNG file (written by std.image, which needs the VM's native library) */
+    def to_png() : _int8[] {
+        return to_image().to_png();
+    }
+
+    /** write the barcode as a PNG file at `path` (made or replaced) */
+    def to_png(path: string) {
+        new file(path).write_bytes(to_png());
+    }
+}
+
+/** what `then` or `gap` put beside a barcode: another barcode, or (when it is null) `gap` modules of space */
+class barcode_link {
+    other : barcode?;
+    gap : _int64;
+
+    barcode_link(other: barcode?, gap: _int64) {
+        self->other = other;
+        self->gap = gap;
+    }
+}

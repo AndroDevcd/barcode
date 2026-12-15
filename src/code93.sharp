@@ -1,0 +1,113 @@
+mod barcode;
+
+/**
+ * Code 93: the characters of Code 39 in a denser code (each nine modules, three bars and three spaces), with two check
+ * characters, C and K, weighted sums modulo 47. `code93_full_ascii` writes all of ASCII: a character Code 93 does not have
+ * is a pair, one of the four shift characters ($) (%) (/) (+) and a letter. JsBarcode's CODE93 and CODE93FullASCII.
+ */
+class code93_encoder {
+    /** the 43 characters, at their values; 43 to 46 are the shifts ($) (%) (/) (+), 47 the start and stop */
+    private static characters : string = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%";
+
+    /** the modules of the 48 symbols, by value */
+    private static binaries : string[] = new string[] {
+        "100010100", "101001000", "101000100", "101000010", "100101000", "100100100", "100100010", "101010000",
+        "100010010", "100001010", "110101000", "110100100", "110100010", "110010100", "110010010", "110001010",
+        "101101000", "101100100", "101100010", "100110100", "100011010", "101011000", "101001100", "101000110",
+        "100101100", "100010110", "110110100", "110110010", "110101100", "110100110", "110010110", "110011010",
+        "101101100", "101100110", "100110110", "100111010", "100101110", "111010100", "111010010", "111001010",
+        "101101110", "101110110", "110101110", "100100110", "111011010", "111010110", "100110010", "101011110"
+    };
+
+    /**
+     * the pair that stands for each ASCII character in full ASCII Code 93, by code: a shift (& for ($), % for (%), / for (/),
+     * + for (+)) and a letter; "" for a character Code 93 has
+     */
+    private static full_ascii : string[] = new string[] {
+        "%U", "&A", "&B", "&C", "&D", "&E", "&F", "&G", "&H", "&I", "&J", "&K", "&L", "&M", "&N", "&O",
+        "&P", "&Q", "&R", "&S", "&T", "&U", "&V", "&W", "&X", "&Y", "&Z", "%A", "%B", "%C", "%D", "%E",
+        "", "/A", "/B", "/C", "", "", "/F", "/G", "/H", "/I", "/J", "", "/L", "", "", "",
+        "", "", "", "", "", "", "", "", "", "", "/Z", "%F", "%G", "%H", "%I", "%J",
+        "%V", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "", "", "", "", "%K", "%L", "%M", "%N", "%O",
+        "%W", "+A", "+B", "+C", "+D", "+E", "+F", "+G", "+H", "+I", "+J", "+K", "+L", "+M", "+N", "+O",
+        "+P", "+Q", "+R", "+S", "+T", "+U", "+V", "+W", "+X", "+Y", "+Z", "%P", "%Q", "%R", "%S", "%T"
+    };
+
+    private static start_stop : _int64 = 47;
+
+    /** the value of character code `c` (0 to 42), or -1 */
+    static def value_of(c: _int64) : _int64 {
+        for(i : _int64 = 0; i < characters.size(); i++) {
+            if(characters.at(i).value == c) { return i; }
+        }
+        return 0 - 1;
+    }
+
+    /** the value of a shift character as the table writes it (38 & for ($), 37 %, 47 /, 43 +) */
+    private static def shift_value(c: _int64) : _int64 {
+        when(c) {
+            38 -> { return 43; }
+            37 -> { return 44; }
+            47 -> { return 45; }
+        }
+        return 46;
+    }
+
+    /** `input` checked for Code 93 (`full_ascii` false: digits, capitals and - . space $ / + %; true: any ASCII) */
+    static def data_of(input: string, full: bool) : string {
+        name : string = full ? "Code 93 full ASCII" : "Code 93";
+        if(input.size() == 0) { barcode_text.refuse(name, input, "there is nothing to encode"); }
+        codes := barcode_text.codes_of(input);
+        for(i : _int64 = 0; i < sizeof(codes); i++) {
+            ok : bool = full ? codes[i] < 128 : value_of(codes[i]) >= 0;
+            if(!ok) {
+                what : string = full ? "it holds ASCII only" : "it holds digits, capitals and - . space $ / + % (code93_full_ascii holds all of ASCII)";
+                barcode_text.refuse(name, input, what + ", and character " + barcode_text.place(input, i) + " is " + barcode_text.shown(input, i));
+            }
+        }
+        return input;
+    }
+
+    /** the symbol values of checked data, a character Code 93 does not have as its shift pair */
+    static def symbols_of(data: string) : list<_int64> {
+        made := new list<_int64>();
+        foreach(c in barcode_text.codes_of(data)) {
+            pair : string = full_ascii[c];
+            if(pair.size() == 0) {
+                made.add(value_of(c));
+            } else {
+                made.add(shift_value(pair.at(0).value));
+                made.add(value_of(pair.at(1).value));
+            }
+        }
+        return made;
+    }
+
+    /** a check value: the values from the last back, weighted 1, 2, ... up to `max_weight` and round again, modulo 47 */
+    static def checksum(symbols: list<_int64>, max_weight: _int64) : _int64 {
+        sum : _int64 = 0;
+        n : _int64 = symbols.size();
+        for(i : _int64 = 0; i < n; i++) {
+            sum += symbols.at(n - 1 - i) * (i % max_weight + 1);
+        }
+        return sum % 47;
+    }
+
+    /** the barcode of checked data: start, the symbols, the C and K check symbols, stop, and a last bar */
+    static def encode(data: string, full: bool, options: bar_options) : barcode_symbol {
+        symbols := symbols_of(data);
+        c : _int64 = checksum(symbols, 20);
+        symbols.add(c);
+        k : _int64 = checksum(symbols, 15);
+        made := new string_builder();
+        made.append(binaries[start_stop]);
+        for(i : _int64 = 0; i < symbols.size() - 1; i++) { made.append(binaries[symbols.at(i)]); }
+        made.append(binaries[c]).append(binaries[k]).append(binaries[start_stop]).append("1");
+        modules : string = made.build();
+        text : string = options.text.size() > 0 ? options.text : data;
+        parts := new list<bar_part>();
+        parts.add(new bar_part(modules, text));
+        return new barcode_symbol(full ? symbology.code93_full_ascii : symbology.code93, data, text, parts, modules);
+    }
+}

@@ -1,0 +1,313 @@
+mod barcode;
+
+/**
+ * The EAN and UPC family: EAN-13, EAN-8, the EAN-5 and EAN-2 add-ons, UPC-A and UPC-E. Each digit is seven modules in one of
+ * three patterns (L, G, R; UPC-E calls L and G odd and even); the parity pattern of the left half carries the first digit of an
+ * EAN-13 and the number system and check digit of a UPC-E. JsBarcode's EAN_UPC encoders, one to one.
+ *
+ * Drawn as on a real label unless `bar_options.flat` is set: the guard bars (start, middle, end) reach half way down the
+ * digits, the digits sit in groups between them, and the first digit of an EAN-13 (and the first and last of a UPC) stands
+ * outside the bars. The font is kept small enough to fit between the guards (ten times the bar width at most).
+ *
+ *     ean_encoder.ean13_check_digit("590123412345")      // 7
+ *     ean_encoder.encode_digits("12", "LG", "01")         // the modules of two digits in L and G with 01 between
+ */
+class ean_encoder {
+    private static side : string = "101";
+    private static middle : string = "01010";
+
+    /** the L (odd) patterns of the digits 0 to 9 */
+    private static l_bits : string[] = new string[] {
+        "0001101", "0011001", "0010011", "0111101", "0100011",
+        "0110001", "0101111", "0111011", "0110111", "0001011"
+    };
+    /** the G (even) patterns */
+    private static g_bits : string[] = new string[] {
+        "0100111", "0110011", "0011011", "0100001", "0011101",
+        "0111001", "0000101", "0010001", "0001001", "0010111"
+    };
+    /** the R (right hand) patterns */
+    private static r_bits : string[] = new string[] {
+        "1110010", "1100110", "1101100", "1000010", "1011100",
+        "1001110", "1010000", "1000100", "1001000", "1110100"
+    };
+
+    /** the parity of the left six digits of an EAN-13, by its first digit */
+    private static ean13_structure : string[] = new string[] {
+        "LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG",
+        "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"
+    };
+    /** the parity of an EAN-2, by its value modulo 4 */
+    private static ean2_structure : string[] = new string[] { "LL", "LG", "GL", "GG" };
+    /** the parity of an EAN-5, by its check value */
+    private static ean5_structure : string[] = new string[] {
+        "GGLLL", "GLGLL", "GLLGL", "GLLLG", "LGGLL",
+        "LLGGL", "LLLGG", "LGLGL", "LGLLG", "LLGLG"
+    };
+
+    /** how UPC-E's six digits expand to UPC-A's ten (after the number system), by the last of the six */
+    private static expansions : string[] = new string[] {
+        "XX00000XXX", "XX10000XXX", "XX20000XXX", "XXX00000XX", "XXXX00000X",
+        "XXXXX00005", "XXXXX00006", "XXXXX00007", "XXXXX00008", "XXXXX00009"
+    };
+    /** the parities of UPC-E's six digits, by check digit, for number system 0 and 1 */
+    private static parities : string[] = new string[] {
+        "EEEOOO", "OOOEEE", "EEOEOO", "OOEOEE", "EEOOEO", "OOEEOE", "EEOOOE", "OOEEEO", "EOEEOO", "OEOOEE",
+        "EOOEEO", "OEEOOE", "EOOOEE", "OEEEOO", "EOEOEO", "OEOEOE", "EOEOOE", "OEOEEO", "EOOEOE", "OEEOEO"
+    };
+
+    /**
+     * the modules of `data`'s digits, each in the pattern its letter in `structure` names (L or O, G or E, R), with `separator`
+     * between them; a digit past the end of the structure is left out (JsBarcode's encoder.js)
+     */
+    static def encode_digits(data: string, structure: string, separator: string) : string {
+        made := new string_builder();
+        for(i : _int64 = 0; i < data.size(); i++) {
+            if(i < structure.size()) {
+                d : _int64 = barcode_text.digit(data, i);
+                kind : _int64 = structure.at(i).value;
+                if(kind == 76 || kind == 79) { made.append(l_bits[d]); }          // L, O
+                else if(kind == 71 || kind == 69) { made.append(g_bits[d]); }     // G, E
+                else if(kind == 82) { made.append(r_bits[d]); }                    // R
+            }
+            if(i < data.size() - 1) { made.append(separator); }
+        }
+        return made.build();
+    }
+
+    /** the check digit of an EAN-13 from its first 12 digits */
+    static def ean13_check_digit(number: string) : _int64 {
+        sum : _int64 = 0;
+        for(i : _int64 = 0; i < 12; i++) { sum += i % 2 == 1 ? barcode_text.digit(number, i) * 3 : barcode_text.digit(number, i); }
+        return (10 - sum % 10) % 10;
+    }
+
+    /** the check digit of an EAN-8 from its first 7 digits */
+    static def ean8_check_digit(number: string) : _int64 {
+        sum : _int64 = 0;
+        for(i : _int64 = 0; i < 7; i++) { sum += i % 2 == 1 ? barcode_text.digit(number, i) : barcode_text.digit(number, i) * 3; }
+        return (10 - sum % 10) % 10;
+    }
+
+    /** the check digit of a UPC-A from its first 11 digits */
+    static def upc_check_digit(number: string) : _int64 {
+        sum : _int64 = 0;
+        for(i : _int64 = 1; i < 11; i += 2) { sum += barcode_text.digit(number, i); }
+        for(i : _int64 = 0; i < 11; i += 2) { sum += barcode_text.digit(number, i) * 3; }
+        return (10 - sum % 10) % 10;
+    }
+
+    /** the check value of an EAN-5 (which chooses its parity; it is not printed) */
+    static def ean5_check_value(number: string) : _int64 {
+        sum : _int64 = 0;
+        for(i : _int64 = 0; i < number.size(); i++) { sum += i % 2 == 1 ? barcode_text.digit(number, i) * 9 : barcode_text.digit(number, i) * 3; }
+        return sum % 10;
+    }
+
+    /** `input` with a check digit added when it has `size - 1` digits, else checked: digits, `size` of them, the right check digit */
+    private static def with_check_digit(name: string, input: string, size: _int64, kind: symbology) : string {
+        barcode_text.require_digits(name, input);
+        if(input.size() == size - 1) { return input + check_digit(kind, input); }
+        if(input.size() != size) {
+            barcode_text.refuse(name, input, "it takes " + (size - 1) + " digits (the check digit is added) or " + size + ", not " + input.size());
+        }
+        expected : _int64 = check_digit(kind, input);
+        given : _int64 = barcode_text.digit(input, size - 1);
+        if(given != expected) {
+            barcode_text.refuse(name, input, "the check digit is " + expected + ", not " + given);
+        }
+        return input;
+    }
+
+    private static def check_digit(kind: symbology, number: string) : _int64 {
+        when(kind) {
+            symbology.ean13 -> { return ean13_check_digit(number); }
+            symbology.ean8 -> { return ean8_check_digit(number); }
+        }
+        return upc_check_digit(number);
+    }
+
+    /** an EAN-13's data: 12 digits get their check digit, 13 are checked; throws barcode_exception */
+    static def ean13_data(input: string) : string { return with_check_digit("EAN-13", input, 13, symbology.ean13); }
+    /** an EAN-8's data: 7 digits get their check digit, 8 are checked */
+    static def ean8_data(input: string) : string { return with_check_digit("EAN-8", input, 8, symbology.ean8); }
+    /** a UPC-A's data: 11 digits get their check digit, 12 are checked */
+    static def upc_data(input: string) : string { return with_check_digit("UPC-A", input, 12, symbology.upc); }
+
+    /** an EAN-5's data: exactly five digits */
+    static def ean5_data(input: string) : string {
+        barcode_text.require_digits("EAN-5", input);
+        if(input.size() != 5) { barcode_text.refuse("EAN-5", input, "it takes 5 digits, not " + input.size()); }
+        return input;
+    }
+
+    /** an EAN-2's data: exactly two digits */
+    static def ean2_data(input: string) : string {
+        barcode_text.require_digits("EAN-2", input);
+        if(input.size() != 2) { barcode_text.refuse("EAN-2", input, "it takes 2 digits, not " + input.size()); }
+        return input;
+    }
+
+    /**
+     * a UPC-E's data: 6 digits (number system 0, the check digit worked out) or 8 (number system 0 or 1, the six digits, the
+     * check digit, which is checked); 7 digits are refused, as it cannot be told whether the extra one is a number system or a
+     * check digit
+     */
+    static def upce_data(input: string) : string {
+        barcode_text.require_digits("UPC-E", input);
+        if(input.size() == 6) { return input; }
+        if(input.size() != 8) {
+            barcode_text.refuse("UPC-E", input, "it takes 6 digits, or 8 with the number system first and the check digit last, not " + input.size());
+        }
+        system : _int64 = barcode_text.digit(input, 0);
+        if(system > 1) { barcode_text.refuse("UPC-E", input, "the number system (the first digit) is 0 or 1, not " + system); }
+        upc_a : string = expand_upce(input.substring(1, 7), input.substring(0, 1));
+        expected : _int64 = barcode_text.digit(upc_a, 11);
+        given : _int64 = barcode_text.digit(input, 7);
+        if(expected != given) { barcode_text.refuse("UPC-E", input, "the check digit is " + expected + ", not " + given); }
+        return input;
+    }
+
+    /** the UPC-A that the six UPC-E digits `middle` stand for, with number system `system` and its check digit */
+    static def expand_upce(middle: string, system: string) : string {
+        expansion : string = expansions[barcode_text.digit(middle, 5)];
+        made := new string_builder();
+        made.append(system);
+        next : _int64 = 0;
+        for(i : _int64 = 0; i < expansion.size(); i++) {
+            if(expansion.at(i).value == 88) { made.append(middle.substring(next, next + 1)); next++; }
+            else { made.append(expansion.substring(i, i + 1)); }
+        }
+        result : string = made.build();
+        return result + upc_check_digit(result);
+    }
+
+    /** the font size of the digits between the guards: at most ten times the bar width */
+    private static def guarded_font_size(options: bar_options) : _int64 {
+        return options.font_size > options.scale * 10 ? options.scale * 10 : options.font_size;
+    }
+
+    /** the height of the guard bars: half way down the digits */
+    private static def guard_height(options: bar_options, font_size: _int64) : decimal {
+        return options.height + (font_size as decimal) / 2 + options.text_margin;
+    }
+
+    private static def flat_symbol(kind: symbology, data: string, text: string, modules: string) : barcode_symbol {
+        parts := new list<bar_part>();
+        parts.add(new bar_part(modules, text));
+        return new barcode_symbol(kind, data, text, parts, modules);
+    }
+
+    /** an EAN-13 of 13 checked digits */
+    static def ean13(data: string, options: bar_options) : barcode_symbol {
+        text : string = options.text.size() > 0 ? options.text : data;
+        left : string = encode_digits(data.substring(1, 7), ean13_structure[barcode_text.digit(data, 0)], "");
+        right : string = encode_digits(data.substring(7, 13), "RRRRRR", "");
+        modules : string = side + left + middle + right + side;
+        if(options.flat) { return flat_symbol(symbology.ean13, data, text, modules); }
+        size : _int64 = guarded_font_size(options);
+        guard : decimal = guard_height(options, size);
+        parts := new list<bar_part>();
+        if(options.show_text) {
+            parts.add(new bar_part("000000000000", barcode_text.substr(text, 0, 1)).aligned(bar_text_align.left).sized(size));
+        }
+        parts.add(new bar_part(side, "").tall(guard));
+        parts.add(new bar_part(left, barcode_text.substr(text, 1, 6)).sized(size));
+        parts.add(new bar_part(middle, "").tall(guard));
+        parts.add(new bar_part(right, barcode_text.substr(text, 7, 6)).sized(size));
+        parts.add(new bar_part(side, "").tall(guard));
+        if(options.show_text && options.last_char.size() > 0) {
+            parts.add(new bar_part("00", ""));
+            parts.add(new bar_part("00000", options.last_char).sized(size));
+        }
+        return new barcode_symbol(symbology.ean13, data, text, parts, modules);
+    }
+
+    /** an EAN-8 of 8 checked digits */
+    static def ean8(data: string, options: bar_options) : barcode_symbol {
+        text : string = options.text.size() > 0 ? options.text : data;
+        left : string = encode_digits(data.substring(0, 4), "LLLL", "");
+        right : string = encode_digits(data.substring(4, 8), "RRRR", "");
+        modules : string = side + left + middle + right + side;
+        if(options.flat) { return flat_symbol(symbology.ean8, data, text, modules); }
+        size : _int64 = guarded_font_size(options);
+        guard : decimal = guard_height(options, size);
+        parts := new list<bar_part>();
+        parts.add(new bar_part(side, "").tall(guard));
+        parts.add(new bar_part(left, barcode_text.substr(text, 0, 4)).sized(size));
+        parts.add(new bar_part(middle, "").tall(guard));
+        parts.add(new bar_part(right, barcode_text.substr(text, 4, 4)).sized(size));
+        parts.add(new bar_part(side, "").tall(guard));
+        return new barcode_symbol(symbology.ean8, data, text, parts, modules);
+    }
+
+    /** an EAN-5 add-on of 5 digits (always flat) */
+    static def ean5(data: string, options: bar_options) : barcode_symbol {
+        text : string = options.text.size() > 0 ? options.text : data;
+        modules : string = "1011" + encode_digits(data, ean5_structure[ean5_check_value(data)], "01");
+        return flat_symbol(symbology.ean5, data, text, modules);
+    }
+
+    /** an EAN-2 add-on of 2 digits (always flat) */
+    static def ean2(data: string, options: bar_options) : barcode_symbol {
+        text : string = options.text.size() > 0 ? options.text : data;
+        value : _int64 = barcode_text.digit(data, 0) * 10 + barcode_text.digit(data, 1);
+        modules : string = "1011" + encode_digits(data, ean2_structure[value % 4], "01");
+        return flat_symbol(symbology.ean2, data, text, modules);
+    }
+
+    /** a UPC-A of 12 checked digits */
+    static def upc(data: string, options: bar_options) : barcode_symbol {
+        text : string = options.text.size() > 0 ? options.text : data;
+        modules : string = "101" + encode_digits(data.substring(0, 6), "LLLLLL", "") + "01010" + encode_digits(data.substring(6, 12), "RRRRRR", "") + "101";
+        if(options.flat) { return flat_symbol(symbology.upc, data, text, modules); }
+        size : _int64 = guarded_font_size(options);
+        guard : decimal = guard_height(options, size);
+        parts := new list<bar_part>();
+        if(options.show_text) {
+            parts.add(new bar_part("00000000", barcode_text.substr(text, 0, 1)).aligned(bar_text_align.left).sized(size));
+        }
+        parts.add(new bar_part("101" + encode_digits(data.substring(0, 1), "L", ""), "").tall(guard));
+        parts.add(new bar_part(encode_digits(data.substring(1, 6), "LLLLL", ""), barcode_text.substr(text, 1, 5)).sized(size));
+        parts.add(new bar_part("01010", "").tall(guard));
+        parts.add(new bar_part(encode_digits(data.substring(6, 11), "RRRRR", ""), barcode_text.substr(text, 6, 5)).sized(size));
+        parts.add(new bar_part(encode_digits(data.substring(11, 12), "R", "") + "101", "").tall(guard));
+        if(options.show_text) {
+            parts.add(new bar_part("00000000", barcode_text.substr(text, 11, 1)).aligned(bar_text_align.right).sized(size));
+        }
+        return new barcode_symbol(symbology.upc, data, text, parts, modules);
+    }
+
+    /** a UPC-E of 6 digits or 8 checked digits */
+    static def upce(data: string, options: bar_options) : barcode_symbol {
+        middle_digits : string = data;
+        upc_a : string = "";
+        default_text : string = data;
+        if(data.size() == 6) {
+            upc_a = expand_upce(data, "0");
+            default_text = upc_a.substring(0, 1) + data + upc_a.substring(11, 12);
+        } else {
+            middle_digits = data.substring(1, 7);
+            upc_a = expand_upce(middle_digits, data.substring(0, 1));
+        }
+        text : string = options.text.size() > 0 ? options.text : default_text;
+        system : _int64 = barcode_text.digit(upc_a, 0);
+        check : _int64 = barcode_text.digit(upc_a, 11);
+        encoded : string = encode_digits(middle_digits, parities[check * 2 + system], "");
+        modules : string = "101" + encoded + "010101";
+        if(options.flat) { return flat_symbol(symbology.upce, data, text, modules); }
+        size : _int64 = guarded_font_size(options);
+        guard : decimal = guard_height(options, size);
+        parts := new list<bar_part>();
+        if(options.show_text) {
+            parts.add(new bar_part("00000000", barcode_text.substr(text, 0, 1)).aligned(bar_text_align.left).sized(size));
+        }
+        parts.add(new bar_part("101", "").tall(guard));
+        parts.add(new bar_part(encoded, barcode_text.substr(text, 1, 6)).sized(size));
+        parts.add(new bar_part("010101", "").tall(guard));
+        if(options.show_text) {
+            parts.add(new bar_part("00000000", barcode_text.substr(text, 7, 1)).aligned(bar_text_align.right).sized(size));
+        }
+        return new barcode_symbol(symbology.upce, data, text, parts, modules);
+    }
+}

@@ -1,0 +1,176 @@
+mod barcode_tests_rendering;
+
+import ( std.testing, std.io, std.image, barcode, barcode_tests_rows )
+
+/*
+ * The renderers: the layout of JsBarcode's shared.js and svg.js (sizes, margins, guards, text placement), the picture drawn
+ * as its canvas.js draws it, and test/node/JsBarcode.test.js's checks on the canvas (widths differ between symbologies, the
+ * same input gives the same output, the background colour, the text shown or not, the three alignments).
+ */
+
+/** the first number after `name="` in `svg` */
+def attribute(svg: string, name: string) : string {
+    key : string = name + "=\"";
+    at : _int64 = 0;
+    while(at + key.size() <= svg.size() && svg.substring(at, at + key.size()) != key) { at++; }
+    at += key.size();
+    end : _int64 = at;
+    while(end < svg.size() && svg.at(end).value != 34) { end++; }
+    return svg.substring(at, end);
+}
+
+/** how many times `part` is in `text` */
+def count_of(text: string, part: string) : _int64 {
+    n : _int64 = 0;
+    for(at : _int64 = 0; at + part.size() <= text.size(); at++) {
+        if(text.substring(at, at + part.size()) == part) { n++; }
+    }
+    return n;
+}
+
+/** the number of pixels of `picture` in rows `from` to `to` (not included) whose colour is `color` */
+def pixels_of(picture: image, from: _int64, to: _int64, color: _int64) : _int64 {
+    n : _int64 = 0;
+    for(y : _int64 = from; y < to; y++) {
+        for(x : _int64 = 0; x < picture.width; x++) { if(picture.pixel(x, y) == color) { n++; } }
+    }
+    return n;
+}
+
+tests "barcode.rendering" {
+    tests "svg" {
+        test "the size is the bars, the text and the margins, as JsBarcode lays them out" {
+            svg := barcode.code128("Hello").to_svg();
+            modules : _int64 = barcode.code128("Hello").bars().size();
+            expect(svg.starts_with("<svg width=\"" + (modules * 2 + 20) + "px\" height=\"142px\" x=\"0px\" y=\"0px\" viewBox=\"0 0 " + (modules * 2 + 20) + " 142\""), "the opening tag");
+            expect(svg.contains("<rect x=\"0\" y=\"0\" width=\"" + (modules * 2 + 20) + "\" height=\"142\" fill=\"#ffffff\"/>"), "the background");
+            expect(svg.contains("<g transform=\"translate(10, 10)\" fill=\"#000000\">"), "the bars moved by the margins");
+            expect(svg.contains("<text font-family=\"monospace\" font-size=\"20\" text-anchor=\"middle\" x=\"" + modules + "\" y=\"122\">Hello</text>"), "the text under the middle");
+            expect(svg.ends_with("</svg>\n"), "the end");
+            plain := barcode.code128("Hello").no_text().margin(0).height(50).scale(1).to_svg();
+            expect(attribute(plain, "height")).should_be("50px");
+            expect(attribute(plain, "width")).should_be("" + modules + "px");
+            expect_false(plain.contains("<text"));
+        }
+
+        test "a run of dark modules is one rectangle" {
+            svg := barcode.ean2("12").margin(0).no_text().to_svg();
+            // 1011 0011001 01 0010011: runs 1, 2, 2, 1, 1, 1, 2
+            expect(count_of(svg, "<rect ")).should_be(1 + 7);
+            expect(svg.contains("<rect x=\"0\" y=\"0\" width=\"2\" height=\"100\"/><rect x=\"4\" y=\"0\" width=\"4\" height=\"100\"/>"), "the first two runs");
+        }
+
+        test "EAN and UPC guards reach half way down the digits, the digits split around them" {
+            svg := barcode.ean13("5901234123457").to_svg();
+            expect(svg.contains("height=\"112\"/>"), "guard bars 100 + 10 + 2 high");
+            expect(svg.contains(">5</text>"), "the first digit outside the bars");
+            expect(svg.contains(">901234</text>"), "the left six digits");
+            expect(svg.contains(">123457</text>"), "the right six digits");
+            expect(count_of(svg, "<g ")).should_be(6);
+            flat := barcode.ean13("5901234123457").flat().to_svg();
+            expect_false(flat.contains("height=\"112\""));
+            expect(flat.contains(">5901234123457</text>"), "flat: the number in one piece");
+            upc := barcode.upc("036000291452").to_svg();
+            expect(upc.contains("text-anchor=\"start\" x=\"0\" y=\"122\">0</text>"), "the number system digit at the left");
+            expect(upc.contains("text-anchor=\"end\" x=\"15\" y=\"122\">2</text>"), "the check digit at the right");
+        }
+
+        test "settings: colours, text on top, alignment, font, margins, text escaped" {
+            svg := barcode.code39("AB12").dark(0x1E50A0FF).light(0xFFFFFF80).to_svg();
+            expect(svg.contains("fill=\"#1e50a0\""), "the bar colour");
+            expect(svg.contains("fill=\"#ffffff\" fill-opacity=\"0.502\""), "a translucent background");
+            expect(count_of(barcode.code39("AB12").light(0).to_svg(), "fill=")).should_be(1);          // no background, only the bars' group
+            top := barcode.code39("AB12").text_top().to_svg();
+            expect(top.contains("<rect x=\"0\" y=\"22\""), "the bars below the text");
+            expect(top.contains("y=\"18\">AB12</text>"), "the text above, its baseline at 20 - 2");
+            expect(barcode.code39("AB12").text_left().to_svg().contains("text-anchor=\"start\" x=\"0\""), "left");
+            expect(barcode.code39("AB12").text_right().to_svg().contains("text-anchor=\"end\""), "right");
+            expect(barcode.code39("AB12").font("OCR-B").bold().to_svg().contains("font-family=\"OCR-B\" font-size=\"20\" font-weight=\"bold\""), "font");
+            expect(barcode.code39("AB12").margin_left(30).to_svg().contains("translate(30, 10)"), "margin left");
+            expect(barcode.code128("a<b&c").to_svg().contains(">a&lt;b&amp;c</text>"), "the text escaped");
+        }
+
+        test "a text wider than its bars centres the bars under it" {
+            svg := barcode.ean2("12").text("A LONG CAPTION").to_svg();
+            // 14 characters at 12 pixels are 168 pixels; the bars are 20 modules, 40 pixels: padded by 64
+            expect(svg.contains("<rect x=\"64\" y=\"0\""), "the bars padded");
+            expect(svg.contains("text-anchor=\"start\" x=\"0\""), "the text from the left edge");
+            expect(attribute(svg, "width")).should_be("188px");
+        }
+
+        test "another barcode beside it: an EAN-13 with its EAN-5 add-on" {
+            alone : _int64 = barcode.ean13("9780306406157").to_image().width;
+            both := barcode.ean13("9780306406157").gap(20).then(barcode.ean5("90000").height(85).text_top().margin_top(15)).to_svg();
+            expect(both.contains("translate(" + (alone - 10 + 40) + ", 15)"), "the add-on after the EAN-13 and 40 pixels of gap, its own top margin");
+            expect(both.contains(">90000</text>"), "the add-on's digits");
+            expect(attribute(both, "width")).should_be("" + (alone + 40 + 94) + "px");
+        }
+    }
+
+    tests "picture" {
+        test "the picture has the SVG's size, bars where the modules are dark" {
+            made := barcode.code128("Hello");
+            picture := made.to_image();
+            expect(picture.width).should_be(made.bars().size() * 2 + 20);
+            expect(picture.height).should_be(142);
+            expect(picture.pixel(0, 0)).should_be(0xFFFFFFFF);
+            pattern := made.bars();
+            wrong : _int64 = 0;
+            for(i : _int64 = 0; i < pattern.size(); i++) {
+                expected : _int64 = pattern.dark(i) ? 0x000000FF : 0xFFFFFFFF;
+                if(picture.pixel(10 + i * 2, 50) != expected || picture.pixel(11 + i * 2, 50) != expected) { wrong++; }
+            }
+            expect(wrong).should_be(0);
+        }
+
+        test "the guards are drawn longer and the text is drawn under the bars" {
+            picture := barcode.ean13("5901234123457").to_image();
+            // row 115 is below the digits' bars (10 + 100) and above the guards' end (10 + 112)
+            expect(picture.pixel(34, 115)).should_be(0x000000FF);         // the start guard, after the first digit's 24 pixels
+            expect(picture.pixel(40, 115)).should_be(0xFFFFFFFF);         // under the second digit's bars, above its text
+            expect(pixels_of(picture, 113, 132, 0x000000FF) > 100, "digits drawn under the bars");
+            bare := barcode.ean13("5901234123457").no_text().to_image();
+            expect(bare.height).should_be(132);                           // the guards still reach down: 10 + 112 + 10
+        }
+
+        test "JsBarcode's canvas checks: widths, the same output twice, background, text, alignment" {
+            expect(barcode.code128("Hello").to_image().width != barcode.code39("Hello").to_image().width, "CODE128 and CODE39 differ in width");
+            expect(barcode.code128("Hello").to_image().same_as(barcode.code128("Hello").to_image()), "the same input gives the same picture");
+            expect(barcode.code128("Hello").light(0xFF0000FF).to_image().pixel(0, 0)).should_be(0xFF0000FF);
+            expect_false(barcode.code128("Hello").no_text().to_image().same_as(barcode.code128("Hello").to_image()));
+            center := barcode.code128("Hello").to_image();
+            left := barcode.code128("Hello").text_left().to_image();
+            right := barcode.code128("Hello").text_right().to_image();
+            expect_false(center.same_as(left));
+            expect_false(left.same_as(right));
+            expect_false(center.same_as(right));
+            expect(barcode.ean13("1234567890128").to_image().width > 0, "numbers as input");
+        }
+
+        test "a translucent colour is blended over the background" {
+            picture := barcode.code39("A").dark(0x0000FF80).to_image();
+            expect(picture.pixel(10, 50)).should_be(0x7F7FFFFF);
+            expect(barcode_render.blend(0xFFFFFFFF, 0x00000000)).should_be(0xFFFFFFFF);
+            transparent := barcode.code39("A").light(0).to_image();
+            expect(transparent.pixel(0, 0)).should_be(0);
+        }
+
+        test "the bitmap font: every printable character has ink, the width is 0.6 of the size" {
+            empty := new string_builder();
+            for(c : _int64 = 33; c <= 126; c++) {
+                ink : bool = false;
+                for(row : _int64 = 0; row < 9; row++) { for(column : _int64 = 0; column < 5; column++) { if(bitmap_font.ink(c, column, row)) { ink = true; } } }
+                if(!ink) { empty.append(" ").append(character.to_string(c)); }
+            }
+            expect(empty.build() == "", "characters without ink:" + empty.build());
+            expect(bitmap_font.width_of("590123", 20)).should_be(72);
+            expect(bitmap_font.width_of("日本", 10)).should_be(12);
+        }
+
+        test "the PNG is written by std.image" {
+            bytes := barcode.upc("036000291452").to_png();
+            expect(bytes[1] == 80 && bytes[2] == 78 && bytes[3] == 71, "the PNG signature");
+            expect(image.decode(bytes).same_as(barcode.upc("036000291452").to_image()), "the file holds the picture");
+        }
+    }
+}

@@ -1,0 +1,130 @@
+mod barcode;
+
+/**
+ * Where a piece of text sits under (or over) its bars: in the middle, at the left edge, or at the right edge. `inherit` takes
+ * the barcode's own setting (a bar_part uses it to say "as the barcode says").
+ */
+enum bar_text_align {
+    inherit,
+    center,
+    left,
+    right
+};
+
+/**
+ * One piece of an encoded barcode: its modules ("1" a dark bar module, "0" a light one), the text printed with it, and what
+ * the piece changes about the barcode's settings. An EAN-13 is five pieces as it is printed on a label - the side guard,
+ * the left six digits, the middle guard, the right six digits, the side guard - and the guards are drawn longer than the
+ * digits. These are JsBarcode's "encodings".
+ *
+ *     foreach(part in barcode.ean13("5901234123457").encode().parts) { println(part.bars + "  " + part.text); }
+ */
+class bar_part {
+    /** the modules, "1" dark and "0" light, one character a module */
+    bars : string;
+    /** the text printed with this piece ("" for none) */
+    text : string;
+    /** the height of the bars in pixels when this piece has its own (the guard bars of EAN and UPC), else below 0 */
+    height : decimal = 0 - 1;
+    /** the font size in pixels when this piece has its own (EAN and UPC keep the digits between their guards), else below 0 */
+    font_size : _int64 = 0 - 1;
+    /** where its text sits, when this piece says (the number system and check digits beside a UPC-A) */
+    align : bar_text_align = bar_text_align.inherit;
+
+    bar_part(bars: string, text: string) {
+        self->bars = bars;
+        self->text = text;
+    }
+
+    /** this piece with its own bar height */
+    def tall(pixels: decimal) : self {
+        height = pixels;
+        return self;
+    }
+
+    /** this piece with its own font size */
+    def sized(pixels: _int64) : self {
+        font_size = pixels;
+        return self;
+    }
+
+    /** this piece with its own text alignment */
+    def aligned(side: bar_text_align) : self {
+        align = side;
+        return self;
+    }
+}
+
+/**
+ * The bars of a barcode as modules from left to right, without the text or the quiet zones: `size()` modules, `dark(i)` for
+ * a bar module, `to_string()` as ones and zeros. For a program that draws the barcode itself (on a label printer, a canvas, a
+ * PDF page): every module is `scale` units wide, a "1" is dark.
+ *
+ *     p := barcode.ean8("9638507").bars();
+ *     println(p);                        // 1010001011010111101111010110111010101001110111001010001001011100101
+ *     println("" + p.size());            // 67
+ *     if(p.dark(0)) { ... }
+ */
+class bar_pattern {
+    private modules : string;
+
+    bar_pattern(modules: string) {
+        self->modules = modules;
+    }
+
+    /** the number of modules */
+    def size() : _int64 {
+        return modules.size();
+    }
+
+    /** true when module `i` (0 at the left) is a dark bar module */
+    def dark(i: _int64) : bool {
+        return modules.at(i).value == 49;
+    }
+
+    /** the modules as booleans, true for dark, for a drawing loop */
+    def to_array() : bool[] {
+        made := new bool[modules.size()];
+        for(i : _int64 = 0; i < modules.size(); i++) { made[i] = modules.at(i).value == 49; }
+        return made;
+    }
+
+    /** the modules as ones (dark) and zeros (light) */
+    override def to_string() : string? {
+        return modules;
+    }
+}
+
+/**
+ * An encoded barcode: what it is, the data it encodes (with the check digits that were added), the text printed with it, and
+ * its pieces as they are drawn. `barcode.encode()` returns one; `bars()` is the whole bar pattern.
+ *
+ *     s := barcode.upc("03600029145").encode();
+ *     println(s.data);                   // 036000291452 (the check digit 2 added)
+ *     println("" + s.parts.size());      // 7: number system digit, guard, five digits, guard, five digits, guard, check digit
+ */
+class barcode_symbol {
+    /** the symbology */
+    kind : symbology;
+    /** the encoded data, with any check digits and start or stop characters that were added */
+    data : string;
+    /** the text printed with the barcode (all the pieces' text in order) */
+    text : string;
+    /** the pieces, left to right */
+    parts : list<bar_part>;
+    /** every module from the first bar to the last, "1" dark and "0" light */
+    private modules : string;
+
+    barcode_symbol(kind: symbology, data: string, text: string, parts: list<bar_part>, modules: string) {
+        self->kind = kind;
+        self->data = data;
+        self->text = text;
+        self->parts = parts;
+        self->modules = modules;
+    }
+
+    /** the bar pattern: the modules of the whole barcode as JsBarcode's flat encoding has them (the guards as long as the rest) */
+    def bars() : bar_pattern {
+        return new bar_pattern(modules);
+    }
+}

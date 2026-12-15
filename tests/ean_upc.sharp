@@ -1,0 +1,117 @@
+mod barcode_tests_ean_upc;
+
+import ( std.testing, barcode, barcode_tests_rows )
+
+/*
+ * JsBarcode's test/node/EAN-UPC.test.js as rows: UPC-A, UPC-E, EAN-13, EAN-8, EAN-5 and EAN-2 - the bars drawn with guards
+ * and flat, the check digit added, the printed text, the texts refused - and the pieces of test/node/Object-Render.test.js.
+ */
+
+tests "barcode.ean_upc" {
+    test "the bars drawn with guards are JsBarcode's" {
+        table := new case_table()
+            .row("UPC-A 123456789999", barcode.upc("123456789999"),
+                "10100110010010011011110101000110110001010111101010100010010010001110100111010011101001110100101")
+            .row("UPC-E 01245714", barcode.upce("01245714"), "101011001100100110011101011100101110110011001010101")
+            .row("UPC-E 124571 (number system 0)", barcode.upce("124571"), "101011001100100110011101011100101110110011001010101")
+            .row("EAN-13 5901234123457", barcode.ean13("5901234123457"),
+                "10100010110100111011001100100110111101001110101010110011011011001000010101110010011101000100101")
+            .row("EAN-8 96385074", barcode.ean8("96385074"), "1010001011010111101111010110111010101001110111001010001001011100101")
+            .row("EAN-8 9638507 (check digit added)", barcode.ean8("9638507"), "1010001011010111101111010110111010101001110111001010001001011100101");
+        failed := table.failures() { made -> guarded_bars(made) };
+        expect(failed == "", "every case gives its bars:" + failed);
+    }
+
+    test "the flat bars are the same, and the add-ons are JsBarcode's" {
+        table := new case_table()
+            .row("UPC-A 123456789999 flat", barcode.upc("123456789999").flat(),
+                "10100110010010011011110101000110110001010111101010100010010010001110100111010011101001110100101")
+            .row("UPC-E 01245714 flat", barcode.upce("01245714").flat(), "101011001100100110011101011100101110110011001010101")
+            .row("EAN-13 5901234123457 flat", barcode.ean13("5901234123457").flat(),
+                "10100010110100111011001100100110111101001110101010110011011011001000010101110010011101000100101")
+            .row("EAN-8 96385074 flat", barcode.ean8("96385074").flat(), "1010001011010111101111010110111010101001110111001010001001011100101")
+            .row("EAN-5 54495", barcode.ean5("54495"), "10110110001010100011010011101010001011010111001")
+            .row("EAN-5 12345", barcode.ean5("12345"), "10110110011010010011010100001010100011010110001")
+            .row("EAN-2 53", barcode.ean2("53"), "10110110001010100001")
+            .row("EAN-2 12", barcode.ean2("12"), "10110011001010010011")
+            // bars() is the flat pattern whether the barcode is drawn with guards or not
+            .row("EAN-13 5901234123457 bars()", barcode.ean13("5901234123457"),
+                "10100010110100111011001100100110111101001110101010110011011011001000010101110010011101000100101");
+        failed := table.failures() { made -> flat_bars(made) };
+        expect(failed == "", "every case gives its bars:" + failed);
+    }
+
+    test "a check digit left off is added, and the text printed is the whole number" {
+        table := new case_table()
+            .row("UPC-A 12345678999", barcode.upc("12345678999"), "123456789999")
+            .row("EAN-13 590123412345", barcode.ean13("590123412345"), "5901234123457")
+            .row("EAN-13 5901234123457", barcode.ean13("5901234123457"), "5901234123457")
+            .row("EAN-8 9638507", barcode.ean8("9638507"), "96385074")
+            .row("ITF-14 9876543210921", barcode.itf14("9876543210921"), "98765432109213")
+            .row("UPC-E 124571 prints number system and check digit", barcode.upce("124571"), "01245714");
+        failed := table.failures() { made -> joined_text(made) };
+        expect(failed == "", "every case prints its number:" + failed);
+        expect(barcode.upc("123456789999").flat().encode().text).should_be("123456789999");
+        expect(barcode.upce("01245714").flat().encode().text).should_be("01245714");
+    }
+
+    test "the text given is printed instead, split around the guards" {
+        table := new case_table()
+            .row("UPC-A", barcode.upc("12345678999").text("THISISTEXT"), "THISISTEXT")
+            .row("UPC-E", barcode.upce("124571").text("SOMETEXT"), "SOMETEXT")
+            .row("EAN-13", barcode.ean13("5901234123457").text("THISISTEXT"), "THISISTEXT")
+            .row("EAN-8 flat", barcode.ean8("96385074").text("THISISTEXT").flat(), "THISISTEXT")
+            .row("EAN-5", barcode.ean5("12345").text("THISISTEXT"), "THISISTEXT")
+            .row("EAN-2", barcode.ean2("12").text("THISISTEXT"), "THISISTEXT");
+        failed := table.failures() { made -> joined_text(made) };
+        expect(failed == "", "every case prints the text:" + failed);
+    }
+
+    test "texts that are not one of these numbers are refused" {
+        failed := accepted(symbology.upc, new string[] { "12345", "123456789998" })
+            + accepted(symbology.upce, new string[] { "01245715", "1245714", "21245714" })
+            + accepted(symbology.ean13, new string[] { "12345", "5901234123456  ", "5901234123456" })
+            + accepted(symbology.ean8, new string[] { "12345", "96385073" })
+            + accepted(symbology.ean5, new string[] { "1234", "123a5" })
+            + accepted(symbology.ean2, new string[] { "1", "a2" });
+        expect(failed == "", "every text is refused:" + failed);
+        valid := refused(symbology.ean13, new string[] { "5901234123457", "1234567890128" })
+            + refused(symbology.ean8, new string[] { "96385074", "9638507" })
+            + refused(symbology.upce, new string[] { "01245714", "124571" });
+        expect(valid == "", "every number is accepted:" + valid);
+    }
+
+    test "the pieces as on a label: guards longer, the outer digits outside the bars" {
+        upc := barcode.upc("550000000000").encode();
+        expect(upc.parts.size()).should_be(7);
+        expect(upc.parts.at(0).text).should_be("5");
+        expect(upc.parts.at(0).align == bar_text_align.left, "the number system digit sits at the left");
+        expect(upc.parts.at(6).align == bar_text_align.right, "the check digit sits at the right");
+        expect(upc.parts.at(1).height).should_be(112);       // 100 + 20 / 2 + 2: half way down the digits
+        expect(upc.parts.at(2).height < 0, "the digits keep the barcode's height");
+        expect(barcode.upc("550000000000").no_text().encode().parts.size()).should_be(5);
+        ean := barcode.ean13("5901234123457").encode();
+        expect(ean.parts.size()).should_be(6);
+        expect(ean.parts.at(0).bars).should_be("000000000000");
+        expect(barcode.ean13("5901234123457").last_char(">").encode().parts.size()).should_be(8);
+        expect(barcode.ean8("96385074").encode().parts.size()).should_be(5);
+        expect(barcode.upce("124571").encode().parts.size()).should_be(5);
+        expect(barcode.ean13("5901234123457").flat().encode().parts.size()).should_be(1);
+    }
+
+    test "the font between the guards is at most ten times the bar width" {
+        sized := barcode.ean13("5901234123457").font_size(30).encode();
+        expect(sized.parts.at(2).font_size).should_be(20);
+        expect(sized.parts.at(1).height).should_be(112);
+        wide := barcode.ean13("5901234123457").font_size(30).scale(4).encode();
+        expect(wide.parts.at(2).font_size).should_be(30);
+    }
+
+    test "the check digits" {
+        expect(ean_encoder.ean13_check_digit("590123412345")).should_be(7);
+        expect(ean_encoder.ean13_check_digit("978030640615")).should_be(7);
+        expect(ean_encoder.ean8_check_digit("9638507")).should_be(4);
+        expect(ean_encoder.upc_check_digit("03600029145")).should_be(2);
+        expect(ean_encoder.expand_upce("124571", "0")).should_be("012100004574");
+    }
+}

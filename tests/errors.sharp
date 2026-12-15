@@ -1,0 +1,81 @@
+mod barcode_tests_errors;
+
+import ( std.testing, barcode, barcode_tests_rows )
+
+/*
+ * What a program is told when a text cannot become the barcode it asked for: a barcode_exception whose message names the
+ * symbology, the text, and what is wrong with it.
+ */
+
+/** the message `kind` refuses `input` with, or "accepted" */
+def message_of(kind: symbology, input: string) : string {
+    try { barcode_encoders.data_of(kind, input); }
+    catch(e: barcode_exception) { return e.get_message(); }
+    return "accepted";
+}
+
+/** one row: what goes in and the message expected */
+class message_case {
+    name : string;
+    kind : symbology;
+    input : string;
+    expected : string;
+
+    message_case(name: string, kind: symbology, input: string, expected: string) {
+        self->name = name;
+        self->kind = kind;
+        self->input = input;
+        self->expected = expected;
+    }
+}
+
+tests "barcode.errors" {
+    test "the message says what is wrong" {
+        cases := new list<message_case>();
+        cases.add(new message_case("a wrong length", symbology.ean13, "12345",
+            "EAN-13 \"12345\": it takes 12 digits (the check digit is added) or 13, not 5"));
+        cases.add(new message_case("a wrong check digit", symbology.ean13, "5901234123458",
+            "EAN-13 \"5901234123458\": the check digit is 7, not 8"));
+        cases.add(new message_case("a letter in a number", symbology.upc, "03600029145X",
+            "UPC-A \"03600029145X\": only digits can be encoded, and character 12 is \"X\""));
+        cases.add(new message_case("nothing", symbology.ean8, "",
+            "EAN-8 \"\": there are no digits"));
+        cases.add(new message_case("UPC-E of 7 digits", symbology.upce, "1245714",
+            "UPC-E \"1245714\": it takes 6 digits, or 8 with the number system first and the check digit last, not 7"));
+        cases.add(new message_case("a character Code 39 does not have", symbology.code39, "AB!12",
+            "Code 39 \"AB!12\": it holds digits, capitals and - . space $ / + %, and character 3 is \"!\""));
+        cases.add(new message_case("a character outside ASCII", symbology.code128, "Größe",
+            "Code 128 \"Größe\": Code 128 holds ASCII and the function characters, and character 3 is \"ö\""));
+        cases.add(new message_case("a control character in set B", symbology.code128b, "Abc\t123",
+            "Code 128 B \"Abc\\t123\": set B holds the printable ASCII characters, and character 4 is a tab"));
+        cases.add(new message_case("digits not in pairs", symbology.code128c, "12345",
+            "Code 128 C \"12345\": set C holds pairs of digits, and the digits here are not in pairs"));
+        cases.add(new message_case("an odd number of digits for ITF", symbology.itf, "12345",
+            "ITF \"12345\": it takes an even number of digits (they are encoded in pairs), not 5"));
+        cases.add(new message_case("Codabar without a stop letter", symbology.codabar, "A12345",
+            "Codabar \"A12345\": it starts and ends with one of the letters A to D (or has neither, and gets A at both ends), with something between"));
+        cases.add(new message_case("a pharmacode too large", symbology.pharmacode, "131071",
+            "Pharmacode \"131071\": it takes a number from 3 to 131070"));
+        failed := new string_builder();
+        foreach(c in cases) {
+            given : string = message_of(c.kind, c.input);
+            if(given != c.expected) { failed.append("\n  ").append(c.name).append(": ").append(given); }
+        }
+        expect(failed.build() == "", "every message as expected:" + failed.build());
+    }
+
+    test "a setting for another symbology is refused" {
+        expect_throws<barcode_exception>() { barcode.code39("AB12").ean128(); };
+        expect_throws<barcode_exception>() { barcode.code128("AB12").mod43(); };
+        expect_throws<barcode_exception>() { barcode.code128("AB12").flat(); };
+        expect_throws<barcode_exception>() { barcode.upc("036000291452").last_char(">"); };
+        expect_throws<barcode_exception>() { barcode.code128("AB12").scale(0); };
+        expect_throws<barcode_exception>() { barcode.code128("AB12").margin(0 - 1); };
+    }
+
+    test "the barcode is refused where it is made" {
+        expect_throws<barcode_exception>() { barcode.ean13("978030640615X"); };
+        expect_throws<barcode_exception>() { barcode.of(""); };
+        expect_throws<barcode_exception>() { barcode.pharmacode(2); };
+    }
+}

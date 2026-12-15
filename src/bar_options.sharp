@@ -1,0 +1,83 @@
+mod barcode;
+
+/**
+ * The settings a barcode is drawn and encoded with: JsBarcode's options object, as plain fields. The `barcode` class keeps one
+ * and its chained settings write it (`barcode.code128(text).height(80)` sets `height`); a program on the lower layer makes
+ * one and hands it to `barcode_encoders.encode` and `barcode_render`. Sizes are pixels (SVG user units).
+ *
+ *     scale           the width of the narrowest bar (2)                    JsBarcode's `width`
+ *     height          the height of the bars (100)
+ *     margin_*        the space around the barcode (10 on each side)        `margin`, `marginTop`, ...
+ *     dark, light     the bar and background colours, 0xRRGGBBAA            `lineColor`, `background`
+ *     show_text       the text printed with the bars (true)                 `displayValue`
+ *     text            the text printed instead of the data ("" for the data) `text`
+ *     text_on_top     the text above the bars (false: below)                `textPosition`
+ *     align           where the text sits (center)                          `textAlign`
+ *     font, font_size the font family written in the SVG ("monospace") and the size (20)
+ *     bold            a bold font (false)                                   `fontOptions`
+ *     text_margin     the space between the bars and the text (2)
+ *     flat            EAN and UPC without longer guard bars (false)         `flat`
+ *     ean128          Code 128 as GS1-128, an FNC1 first (false)            `ean128`
+ *     mod43           Code 39 with its mod 43 check character (false)       `mod43`
+ *     last_char       a character printed after an EAN-13 ("" for none)     `lastChar`
+ */
+class bar_options {
+    scale : _int64 = 2;
+    height : decimal = 100;
+    margin_top : _int64 = 10;
+    margin_bottom : _int64 = 10;
+    margin_left : _int64 = 10;
+    margin_right : _int64 = 10;
+    dark : _int64 = 0x000000FF;
+    light : _int64 = 0xFFFFFFFF;
+    show_text : bool = true;
+    text : string = "";
+    text_on_top : bool = false;
+    align : bar_text_align = bar_text_align.center;
+    font : string = "monospace";
+    font_size : _int64 = 20;
+    bold : bool = false;
+    text_margin : _int64 = 2;
+    flat : bool = false;
+    ean128 : bool = false;
+    mod43 : bool = false;
+    last_char : string = "";
+
+    bar_options() {
+    }
+
+    /** a copy, to change without changing this one */
+    def copy() : bar_options {
+        made := new bar_options();
+        made.scale = scale;
+        made.height = height;
+        made.margin_top = margin_top;
+        made.margin_bottom = margin_bottom;
+        made.margin_left = margin_left;
+        made.margin_right = margin_right;
+        made.dark = dark;
+        made.light = light;
+        made.show_text = show_text;
+        made.text = text;
+        made.text_on_top = text_on_top;
+        made.align = align;
+        made.font = font;
+        made.font_size = font_size;
+        made.bold = bold;
+        made.text_margin = text_margin;
+        made.flat = flat;
+        made.ean128 = ean128;
+        made.mod43 = mod43;
+        made.last_char = last_char;
+        return made;
+    }
+
+    /** these settings with what `part` sets for itself (its bar height, font size, alignment) */
+    def for_part(part: bar_part) : bar_options {
+        made := copy();
+        if(part.height >= 0) { made.height = part.height; }
+        if(part.font_size >= 0) { made.font_size = part.font_size; }
+        if(part.align != bar_text_align.inherit) { made.align = part.align; }
+        return made;
+    }
+}

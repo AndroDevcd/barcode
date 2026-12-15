@@ -1,0 +1,113 @@
+mod barcode_tests_others;
+
+import ( std.testing, barcode, barcode_tests_rows )
+
+/*
+ * JsBarcode's tests of the other symbologies as rows: test/node/CODE39.test.js, CODE93.test.js, ITF.test.js, ITF-14.test.js,
+ * MSI.test.js, codabar.test.js and pharmacode.test.js - the bars, the check characters, the printed text, the texts refused.
+ */
+
+tests "barcode.others" {
+    test "the bars are JsBarcode's" {
+        table := new case_table()
+            .row("CODE39 AB12", barcode.code39("AB12"),
+                "100010111011101011101010001011101011101000101110111010001010111010111000101011101000101110111010")
+            .row("CODE39 ABCDEFG with mod 43", barcode.code39("ABCDEFG").mod43(),
+                "1000101110111010111010100010111010111010001011101110111010001010101011100010111011101011100010101011101110001010101010001110111011101000111010101000101110111010")
+            .row("CODE93 AB12", barcode.code93("AB12"), "1010111101101010001101001001010010001010001001100101101110101001010111101")
+            .row("CODE93FullASCII AB12", barcode.code93_full_ascii("AB12"), "1010111101101010001101001001010010001010001001100101101110101001010111101")
+            .row("CODE93FullASCII ABab12", barcode.code93_full_ascii("ABab12"),
+                "1010111101101010001101001001001100101101010001001100101101001001010010001010001001001100101011101101010111101")
+            .row("CODE93FullASCII AB!*12", barcode.code93_full_ascii("AB!*12"),
+                "1010111101101010001101001001110101101101010001110101101001101001010010001010001001100101001101011001010111101")
+            .row("CODE93FullASCII AB bell tab", barcode.code93_full_ascii("AB" + chr(7) + chr(9)),
+                "1010111101101010001101001001001001101011010001001001101011000101011010001011011001010111101")
+            .row("CODE93 ABCDEF123456 (check values past 42)", barcode.code93("ABCDEF123456"),
+                "1010111101101010001101001001101000101100101001100100101100010101010010001010001001010000101001010001001001001001000101001100101000101001010111101")
+            .row("ITF 123456", barcode.itf("123456"), "101011101000101011100011101110100010100011101000111000101011101")
+            .row("ITF-14 98765432109213", barcode.itf14("98765432109213"),
+                "101010001110101110001010100010001110111011101011100010100011101110001010100011101010001000111010111000101110100011100010001010111011101")
+            .row("ITF-14 9876543210921 (check digit added)", barcode.itf14("9876543210921"),
+                "101010001110101110001010100010001110111011101011100010100011101110001010100011101010001000111010111000101110100011100010001010111011101")
+            .row("MSI10 1234567", barcode.msi10("1234567"),
+                "1101001001001101001001101001001001101101001101001001001101001101001101101001001101101101001101001001001")
+            .row("MSI 12345674", barcode.msi("12345674"),
+                "1101001001001101001001101001001001101101001101001001001101001101001101101001001101101101001101001001001")
+            .row("codabar A12345B", barcode.codabar("A12345B"),
+                "10110010010101011001010100101101100101010101101001011010100101001001011")
+            .row("codabar 12345 (A and A added)", barcode.codabar("12345"),
+                "10110010010101011001010100101101100101010101101001011010100101011001001")
+            .row("pharmacode 1234", barcode.pharmacode(1234), "10010011100111001001110010010011100111")
+            .row("pharmacode 4567", barcode.pharmacode("4567"), "10010010011100111001110010011100111001001001")
+            .row("pharmacode 12", barcode.pharmacode(12), "11100100111");
+        failed := table.failures() { made -> flat_bars(made) };
+        expect(failed == "", "every case gives its bars:" + failed);
+    }
+
+    test "the printed text, with the check digits that were added" {
+        table := new case_table()
+            .row("CODE39 small letters as capitals", barcode.code39("abc123ABC"), "ABC123ABC")
+            .row("ITF 123456", barcode.itf("123456"), "123456")
+            .row("ITF-14 9876543210921", barcode.itf14("9876543210921"), "98765432109213")
+            .row("ITF-14 98765432109213", barcode.itf14("98765432109213"), "98765432109213")
+            .row("MSI10 1234567", barcode.msi10("1234567"), "12345674")
+            .row("MSI10 17345", barcode.msi10("17345"), "173450")
+            .row("MSI10 1234", barcode.msi10("1234"), "12344")
+            .row("MSI11 123456", barcode.msi11("123456"), "1234560")
+            .row("MSI11 12345678", barcode.msi11("12345678"), "123456785")
+            .row("MSI11 1234567891011", barcode.msi11("1234567891011"), "12345678910115")
+            .row("MSI11 1134567", barcode.msi11("1134567"), "11345670")
+            .row("MSI1010 1234567", barcode.msi1010("1234567"), "123456741")
+            .row("MSI1010 1337", barcode.msi1010("1337"), "133751")
+            .row("MSI1110 12345678", barcode.msi1110("12345678"), "1234567855")
+            .row("MSI1110 1337", barcode.msi1110("1337"), "133744")
+            .row("codabar A12345B without its letters", barcode.codabar("A12345B"), "12345")
+            .row("pharmacode 1234", barcode.pharmacode(1234), "1234");
+        failed := table.failures() { made -> made.encode().text };
+        expect(failed == "", "every case prints its text:" + failed);
+    }
+
+    test "the text given is printed instead" {
+        table := new case_table()
+            .row("CODE39", barcode.code39("AB12").text("THISISTEXT"), "THISISTEXT")
+            .row("CODE93", barcode.code93("AB12").text("THISISTEXT"), "THISISTEXT")
+            .row("ITF", barcode.itf("123456").text("THISISTEXT"), "THISISTEXT")
+            .row("ITF-14", barcode.itf14("00847280031450").text("THISISTEXT"), "THISISTEXT")
+            .row("MSI", barcode.msi("12345674").text("THISISTEXT"), "THISISTEXT")
+            .row("codabar", barcode.codabar("A1234B").text("THISISATEXT"), "THISISATEXT")
+            .row("pharmacode", barcode.pharmacode(1234).text("THISISTEXT"), "THISISTEXT");
+        failed := table.failures() { made -> made.encode().text };
+        expect(failed == "", "every case prints the text:" + failed);
+    }
+
+    test "texts a symbology cannot hold are refused" {
+        failed := accepted(symbology.code39, new string[] { "AB!12", "", "A*B" })
+            + accepted(symbology.code93, new string[] { "ABab12", "AB!12", "AB" + chr(7) + "\t" })
+            + accepted(symbology.code93_full_ascii, new string[] { "ABð" })
+            + accepted(symbology.itf, new string[] { "12345", "1234AB" })
+            + accepted(symbology.itf14, new string[] { "987654321092", "98765432109212" })
+            + accepted(symbology.msi, new string[] { "12345ABC", "12345AB675" })
+            + accepted(symbology.codabar, new string[] { "X12345Y", "A12345", "X12345", "12345A", "12345X", "AA", "", "A1234OOPS56A" })
+            + accepted(symbology.pharmacode, new string[] { "12345678", "2", "131071" });
+        expect(failed == "", "every text is refused:" + failed);
+    }
+
+    test "texts a symbology holds are accepted, ITF-14 check digits of zero among them" {
+        failed := refused(symbology.itf14, new string[] { "98765432109213", "9876543210921", "00847280031740", "00847280031900",
+                "00847280032020", "00847280031870", "00847280031450", "00847280031320" })
+            + refused(symbology.code39, new string[] { "AB12", "abc123ABC", "-. $/+%" })
+            + refused(symbology.code93, new string[] { "-. $/+%" })
+            + refused(symbology.codabar, new string[] { "A12345B", "12345", "c-$:/.+d" })
+            + refused(symbology.pharmacode, new string[] { "3", "131070" });
+        expect(failed == "", "every text is accepted:" + failed);
+    }
+
+    test "the check characters" {
+        expect(code39_encoder.check_character("ABCDEFG")).should_be("5");
+        expect(itf_encoder.itf14_check_digit("9876543210921")).should_be(3);
+        expect(itf_encoder.itf14_check_digit("0084728003174")).should_be(0);
+        expect(msi_encoder.mod10("1234567")).should_be(4);
+        expect(msi_encoder.mod11("1234567891011")).should_be(5);
+        expect(msi_encoder.mod11("123456")).should_be(0);
+    }
+}

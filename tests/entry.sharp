@@ -1,0 +1,4 @@
+mod barcode_tests;
+
+/** the tests of the package: barcode.code128, barcode.ean_upc, barcode.others, barcode.errors, barcode.rendering */
+tests "barcode" { }

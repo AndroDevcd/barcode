@@ -1,0 +1,93 @@
+mod barcode_tests_rows;
+
+import ( barcode )
+
+/*
+ * The rows of the tests are JsBarcode's test vectors (test/node, Copyright (c) 2016 Johan Lindell, MIT; see NOTICE).
+ */
+
+/** one case of a table: its name, what goes in, what should come out */
+class bars_case {
+    name : string;
+    made : barcode;
+    expected : string;
+
+    bars_case(name: string, made: barcode, expected: string) {
+        self->name = name;
+        self->made = made;
+        self->expected = expected;
+    }
+}
+
+/** the cases of a table, and the names of those that failed with what they gave */
+class case_table {
+    cases : list<bars_case> = new list<bars_case>();
+
+    /** a case whose bar pattern should be `expected` */
+    def row(name: string, made: barcode, expected: string) : self {
+        cases.add(new bars_case(name, made, expected));
+        return self;
+    }
+
+    /** the cases whose `answer` is not what they expect, one line each: name, expected, given */
+    def failures(answer: (barcode)(string)) : string {
+        failed := new string_builder();
+        foreach(c in cases) {
+            given : string = answer(c.made);
+            if(given != c.expected) {
+                failed.append("\n  ").append(c.name).append(": expected ").append(c.expected).append(", gave ").append(given);
+            }
+        }
+        return failed.build();
+    }
+}
+
+/** the bar pattern of a barcode as JsBarcode's flat data */
+def flat_bars(made: barcode) : string {
+    return made.bars().to_string()!!;
+}
+
+/** the guarded pieces' modules joined, without the light modules at the ends (JsBarcode's help.fixBin) */
+def guarded_bars(made: barcode) : string {
+    all := new string_builder();
+    foreach(part in made.encode().parts) { all.append(part.bars); }
+    joined : string = all.build();
+    first : _int64 = 0;
+    last : _int64 = joined.size();
+    while(first < last && joined.at(first).value == 48) { first++; }
+    while(last > first && joined.at(last - 1).value == 48) { last--; }
+    return joined.substring(first, last);
+}
+
+/** every piece's text joined (JsBarcode's help.fixText) */
+def joined_text(made: barcode) : string {
+    all := new string_builder();
+    foreach(part in made.encode().parts) { all.append(part.text); }
+    return all.build();
+}
+
+/** the inputs `kind` does not refuse with a barcode_exception, one line each */
+def accepted(kind: symbology, inputs: string[]) : string {
+    wrong := new string_builder();
+    foreach(input in inputs) {
+        refused : bool = false;
+        try { barcode_encoders.data_of(kind, input); } catch(e: barcode_exception) { refused = true; }
+        if(!refused) { wrong.append("\n  ").append(barcode_encoders.name_of(kind)).append(" ").append(barcode_text.quoted(input)).append(" was accepted"); }
+    }
+    return wrong.build();
+}
+
+/** the inputs `kind` refuses, one line each with the message */
+def refused(kind: symbology, inputs: string[]) : string {
+    wrong := new string_builder();
+    foreach(input in inputs) {
+        try { barcode_encoders.data_of(kind, input); }
+        catch(e: barcode_exception) { wrong.append("\n  ").append(barcode_encoders.name_of(kind)).append(" ").append(barcode_text.quoted(input)).append(" was refused: ").append(e.get_message()); }
+    }
+    return wrong.build();
+}
+
+/** a text of one character, by its code */
+def chr(code: _int64) : string {
+    return character.to_string(code);
+}

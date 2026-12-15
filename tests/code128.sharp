@@ -1,0 +1,87 @@
+mod barcode_tests_code128;
+
+import ( std.testing, std.io, barcode, barcode_tests_rows )
+
+/*
+ * JsBarcode's test/node/CODE128.test.js as rows: the bars of each code set, GS1-128, the automatic choice of code sets, the
+ * texts refused and accepted, the printed text.
+ */
+
+tests "barcode.code128" {
+    test "each code set and GS1-128 give JsBarcode's bars" {
+        table := new case_table()
+            .row("CODE128A ABC + character 25", barcode.code128a("ABC" + chr(25)),
+                "1101000010010100011000100010110001000100011011011011110100011101101100011101011")
+            .row("CODE128B a@B=1", barcode.code128b("a@B=1"),
+                "110100100001001011000011000110110100010110001110011001010011100110110111001001100011101011")
+            .row("CODE128C 123456", barcode.code128c("123456"),
+                "11010011100101100111001000101100011100010110100011011101100011101011")
+            .row("CODE128C 12345678 as GS1-128", barcode.code128c("12345678").ean128(),
+                "110100111001111010111010110011100100010110001110001011011000010100110010011101100011101011");
+        failed := table.failures() { made -> flat_bars(made) };
+        expect(failed == "", "every case gives its bars:" + failed);
+    }
+
+    test "the automatic choice switches code sets as JsBarcode does" {
+        table := new case_table()
+            .row("12345Hejsan123456 tab A", barcode.code128("12345Hejsan123456\tA"),
+                "110100111001011001110010001011000101111011101101110010011000101000101100100001000011001010111100100100101100001100001010010111011110101100111001000101100011100010110111010111101000011010010100011000111011110101100011101011")
+            .row("Hi newline 12345", barcode.code128("Hi\n12345"),
+                "110100100001100010100010000110100111010111101000011001010011100110101110111101110110111010111011000111001100101100011101011")
+            .row("HI newline Hi", barcode.code128("HI\nHi"),
+                "11010000100110001010001100010001010000110010110001010001011110111010000110100110110011001100011101011")
+            .row("HI newline FNC3 Hi FNC2 123456 FNC1", barcode.code128("HI\n" + chr(201) + "Hi" + chr(202) + "123456" + chr(207)),
+                "1101000010011000101000110001000101000011001010111100010110001010001011110111010000110100111101010001011101111010110011100100010110001110001011011110101110110011100101100011101011")
+            .row("FNC1 42184020500", barcode.code128(code128_encoder.fnc1 + "42184020500"),
+                "110100111001111010111010110111000110011100101100010100011001001110110001011101110101111010011101100101011110001100011101011")
+            .row("Should newline shift", barcode.code128("Should\nshift"),
+                "1101001000011011101000100110000101000111101010011110010110010100001000010011011110100010100001100101011110010010011000010100001101001011000010010011110100100011010001100011101011")
+            .row("tab Hi newline HI", barcode.code128("\tHi\nHI"),
+                "1101000010010000110100110001010001111010001010000110100100001100101100010100011000100010111101101101100011101011");
+        failed := table.failures() { made -> flat_bars(made) };
+        expect(failed == "", "every case gives its bars:" + failed);
+    }
+
+    test "texts a code set cannot hold are refused" {
+        failed := accepted(symbology.code128, new string[] { "ABC" + "Ǵ", "", "AB" + chr(208) })
+            + accepted(symbology.code128a, new string[] { "Abc" })
+            + accepted(symbology.code128b, new string[] { "Abc\t123" })
+            + accepted(symbology.code128c, new string[] { "1234ab56", "12345" });
+        expect(failed == "", "every text is refused:" + failed);
+    }
+
+    test "texts each code set holds are accepted" {
+        failed := refused(symbology.code128, new string[] { "ABC" + chr(207) })
+            + refused(symbology.code128a, new string[] { "ABC\t\n123" })
+            + refused(symbology.code128b, new string[] { "Abc123" + chr(202) })
+            + refused(symbology.code128c, new string[] { "123456" });
+        expect(failed == "", "every text is accepted:" + failed);
+    }
+
+    test "the printed text leaves out what is not printable, or is the text given" {
+        with_controls := "A\n" + chr(0) + "B " + chr(4) + chr(16) + chr(31) + "C";
+        expect(barcode.code128(with_controls).encode().text).should_be("AB C");
+        expect(barcode.code128("AB12").text("THISISTEXT").encode().text).should_be("THISISTEXT");
+        expect(barcode.code128("Hi\n12345").encode().text).should_be("Hi12345");
+    }
+
+    test "the code sets chosen: a start, the switches and a shift" {
+        expect(code128_encoder.display_text(code128_encoder.choose_sets(codes("Hi\n12345")))).should_be("Hi12345");
+        mixed := code128_encoder.choose_sets(codes("HI\nHi"));
+        expect(mixed.at(0)).should_be(208);           // starts in A: "HI", the newline and "H" are four characters of A, two of B
+        expect(mixed.at(5)).should_be(205);           // then B for the "i"
+        shifted := code128_encoder.choose_sets(codes("Should\nshift"));
+        expect(shifted.at(0)).should_be(209);         // starts in B
+        expect(shifted.at(7)).should_be(203);         // the newline alone between two switches became a SHIFT and the newline
+        expect(shifted.at(8)).should_be(10);
+        digits := code128_encoder.choose_sets(codes("123456"));
+        expect(digits.at(0)).should_be(210);          // starts in C
+    }
+}
+
+/** the characters of a text as codes in a list */
+def codes(text: string) : list<_int64> {
+    made := new list<_int64>();
+    foreach(c in barcode_text.codes_of(text)) { made.add(c); }
+    return made;
+}
