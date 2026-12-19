@@ -94,25 +94,25 @@ class bitmap_font {
     }
 
     /** true when the glyph of character `c` has ink at `column` (0 to 4) and `row` (0 to 8, the baseline under row 6) */
-    static def ink(c: _int64, column: _int64, row: _int64) : bool {
+    static def ink(c: long, column: long, row: long) : bool {
         if(c < 32 || c > 126) {
             // a box for a character the font does not have
             return row >= 1 && row <= 6 && (column == 0 || column == 4 || row == 1 || row == 6);
         }
-        index : _int64 = c - 32;
+        index : long = c - 32;
         line : string = art_rows().at((index / 16) * 9 + row);
-        return line.at((index % 16) * 6 + column).value == 35;
+        return line.at((index % 16) * 6 + column) == 35;
     }
 
     /** the number of characters `text` shows (its UTF-8 bytes that start a character) */
-    static def count_of(text: string) : _int64 {
-        n : _int64 = 0;
+    static def count_of(text: string) : long {
+        n : long = 0;
         foreach(c in barcode_text.codes_of(text)) { if(c < 128 || c >= 192) { n++; } }
         return n;
     }
 
     /** the width of `text` at `font_size` pixels: 0.6 of the size a character */
-    static def width_of(text: string, font_size: decimal) : decimal {
+    static def width_of(text: string, font_size: double) : double {
         return count_of(text) * font_size * 0.6;
     }
 
@@ -120,23 +120,23 @@ class bitmap_font {
      * draws `text` into `picture` from `left`, its baseline at `baseline`, `font_size` pixels, in `color` (0xRRGGBBAA, blended
      * over what is there); `bold` doubles every stroke one step to the right
      */
-    static def draw(picture: image, text: string, left: decimal, baseline: decimal, font_size: decimal, color: _int64, bold: bool) {
-        step : decimal = font_size / 10;
-        top : decimal = baseline - step * 7;
+    static def draw(picture: image, text: string, left: double, baseline: double, font_size: double, color: long, bold: bool) {
+        step : double = font_size / 10;
+        top : double = baseline - step * 7;
         codes := barcode_text.codes_of(text);
-        cell : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(codes); i++) {
-            c : _int64 = codes[i];
+        cell : long = 0;
+        for(i : long = 0; i < sizeof(codes); i++) {
+            c : long = codes[i];
             if(c >= 128 && c < 192) { continue; }
-            x0 : decimal = left + cell * step * 6;
-            for(row : _int64 = 0; row < 9; row++) {
-                for(column : _int64 = 0; column < 5; column++) {
+            x0 : double = left + cell * step * 6;
+            for(row : long = 0; row < 9; row++) {
+                for(column : long = 0; column < 5; column++) {
                     if(!ink(c, column, row)) { continue; }
-                    from_x : _int64 = round_of(x0 + column * step);
-                    to_x : _int64 = round_of(x0 + (column + 1) * step);
+                    from_x : long = round_of(x0 + column * step);
+                    to_x : long = round_of(x0 + (column + 1) * step);
                     if(bold) { to_x += round_of(step / 2) < 1 ? 1 : round_of(step / 2); }
-                    from_y : _int64 = round_of(top + row * step);
-                    to_y : _int64 = round_of(top + (row + 1) * step);
+                    from_y : long = round_of(top + row * step);
+                    to_y : long = round_of(top + (row + 1) * step);
                     if(to_x == from_x) { to_x++; }
                     if(to_y == from_y) { to_y++; }
                     barcode_render.fill(picture, from_x, from_y, to_x - from_x, to_y - from_y, color);
@@ -147,9 +147,9 @@ class bitmap_font {
     }
 
     /** the nearest whole number (halves up) */
-    static def round_of(value: decimal) : _int64 {
-        whole : _int64 = value as _int64;
-        if(value < 0 && (whole as decimal) != value) { whole--; }
+    static def round_of(value: double) : long {
+        whole : long = value as long;
+        if(value < 0 && (whole as double) != value) { whole--; }
         return value - whole >= 0.5 ? whole + 1 : whole;
     }
 }

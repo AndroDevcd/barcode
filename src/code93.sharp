@@ -34,18 +34,18 @@ class code93_encoder {
         "+P", "+Q", "+R", "+S", "+T", "+U", "+V", "+W", "+X", "+Y", "+Z", "%P", "%Q", "%R", "%S", "%T"
     };
 
-    private static start_stop : _int64 = 47;
+    private static start_stop : long = 47;
 
     /** the value of character code `c` (0 to 42), or -1 */
-    static def value_of(c: _int64) : _int64 {
-        for(i : _int64 = 0; i < characters.size(); i++) {
-            if(characters.at(i).value == c) { return i; }
+    static def value_of(c: long) : long {
+        for(i : long = 0; i < characters.size(); i++) {
+            if(characters.at(i) == c) { return i; }
         }
         return 0 - 1;
     }
 
     /** the value of a shift character as the table writes it (38 & for ($), 37 %, 47 /, 43 +) */
-    private static def shift_value(c: _int64) : _int64 {
+    private static def shift_value(c: long) : long {
         when(c) {
             38 -> { return 43; }
             37 -> { return 44; }
@@ -59,7 +59,7 @@ class code93_encoder {
         name : string = full ? "Code 93 full ASCII" : "Code 93";
         if(input.size() == 0) { barcode_text.refuse(name, input, "there is nothing to encode"); }
         codes := barcode_text.codes_of(input);
-        for(i : _int64 = 0; i < sizeof(codes); i++) {
+        for(i : long = 0; i < sizeof(codes); i++) {
             ok : bool = full ? codes[i] < 128 : value_of(codes[i]) >= 0;
             if(!ok) {
                 what : string = full ? "it holds ASCII only" : "it holds digits, capitals and - . space $ / + % (code93_full_ascii holds all of ASCII)";
@@ -70,25 +70,25 @@ class code93_encoder {
     }
 
     /** the symbol values of checked data, a character Code 93 does not have as its shift pair */
-    static def symbols_of(data: string) : list<_int64> {
-        made := new list<_int64>();
+    static def symbols_of(data: string) : list<long> {
+        made := new list<long>();
         foreach(c in barcode_text.codes_of(data)) {
             pair : string = full_ascii[c];
             if(pair.size() == 0) {
                 made.add(value_of(c));
             } else {
-                made.add(shift_value(pair.at(0).value));
-                made.add(value_of(pair.at(1).value));
+                made.add(shift_value(pair.at(0)));
+                made.add(value_of(pair.at(1)));
             }
         }
         return made;
     }
 
     /** a check value: the values from the last back, weighted 1, 2, ... up to `max_weight` and round again, modulo 47 */
-    static def checksum(symbols: list<_int64>, max_weight: _int64) : _int64 {
-        sum : _int64 = 0;
-        n : _int64 = symbols.size();
-        for(i : _int64 = 0; i < n; i++) {
+    static def checksum(symbols: list<long>, max_weight: long) : long {
+        sum : long = 0;
+        n : long = symbols.size();
+        for(i : long = 0; i < n; i++) {
             sum += symbols.at(n - 1 - i) * (i % max_weight + 1);
         }
         return sum % 47;
@@ -97,12 +97,12 @@ class code93_encoder {
     /** the barcode of checked data: start, the symbols, the C and K check symbols, stop, and a last bar */
     static def encode(data: string, full: bool, options: bar_options) : barcode_symbol {
         symbols := symbols_of(data);
-        c : _int64 = checksum(symbols, 20);
+        c : long = checksum(symbols, 20);
         symbols.add(c);
-        k : _int64 = checksum(symbols, 15);
+        k : long = checksum(symbols, 15);
         made := new string_builder();
         made.append(binaries[start_stop]);
-        for(i : _int64 = 0; i < symbols.size() - 1; i++) { made.append(binaries[symbols.at(i)]); }
+        for(i : long = 0; i < symbols.size() - 1; i++) { made.append(binaries[symbols.at(i)]); }
         made.append(binaries[c]).append(binaries[k]).append(binaries[start_stop]).append("1");
         modules : string = made.build();
         text : string = options.text.size() > 0 ? options.text : data;

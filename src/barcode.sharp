@@ -104,7 +104,7 @@ class barcode {
     static def msi1110(digits: string) : barcode { return made(symbology.msi1110, digits); }
 
     /** Pharmacode of a number from 3 to 131070 */
-    static def pharmacode(number: _int64) : barcode { return made(symbology.pharmacode, "" + number); }
+    static def pharmacode(number: long) : barcode { return made(symbology.pharmacode, "" + number); }
     /** Pharmacode of a number from 3 to 131070, written in digits */
     static def pharmacode(digits: string) : barcode { return made(symbology.pharmacode, digits); }
 
@@ -114,40 +114,40 @@ class barcode {
         throw new barcode_exception(barcode_encoders.name_of(kind_value) + " " + barcode_text.quoted(data_value) + ": " + what);
     }
 
-    private def at_least(value: _int64, least: _int64, what: string) {
+    private def at_least(value: long, least: long, what: string) {
         if(value < least) { refuse(what + " is " + least + " or more, not " + value); }
     }
 
     /** the width of the narrowest bar in pixels (2); 1 or more */
-    def scale(pixels: _int64) : self { at_least(pixels, 1, "the scale"); options.scale = pixels; return self; }
+    def scale(pixels: long) : self { at_least(pixels, 1, "the scale"); options.scale = pixels; return self; }
     /** the height of the bars in pixels (100) */
-    def height(pixels: _int64) : self { at_least(pixels, 1, "the height"); options.height = pixels; return self; }
+    def height(pixels: long) : self { at_least(pixels, 1, "the height"); options.height = pixels; return self; }
     /** the space around the barcode in pixels, on every side (10) */
-    def margin(pixels: _int64) : self {
+    def margin(pixels: long) : self {
         at_least(pixels, 0, "the margin");
         options.margin_top = pixels; options.margin_bottom = pixels; options.margin_left = pixels; options.margin_right = pixels;
         return self;
     }
     /** the space above */
-    def margin_top(pixels: _int64) : self { at_least(pixels, 0, "the margin"); options.margin_top = pixels; return self; }
+    def margin_top(pixels: long) : self { at_least(pixels, 0, "the margin"); options.margin_top = pixels; return self; }
     /** the space below */
-    def margin_bottom(pixels: _int64) : self { at_least(pixels, 0, "the margin"); options.margin_bottom = pixels; return self; }
+    def margin_bottom(pixels: long) : self { at_least(pixels, 0, "the margin"); options.margin_bottom = pixels; return self; }
     /** the space on the left */
-    def margin_left(pixels: _int64) : self { at_least(pixels, 0, "the margin"); options.margin_left = pixels; return self; }
+    def margin_left(pixels: long) : self { at_least(pixels, 0, "the margin"); options.margin_left = pixels; return self; }
     /** the space on the right */
-    def margin_right(pixels: _int64) : self { at_least(pixels, 0, "the margin"); options.margin_right = pixels; return self; }
+    def margin_right(pixels: long) : self { at_least(pixels, 0, "the margin"); options.margin_right = pixels; return self; }
     /** the colour of the bars and the text, 0xRRGGBBAA (opaque black) */
-    def dark(color: _int64) : self { options.dark = color & 0xFFFFFFFF; return self; }
+    def dark(color: long) : self { options.dark = color & 0xFFFFFFFF; return self; }
     /** the colour of the background, 0xRRGGBBAA (opaque white); an alpha of 0 leaves the background out */
-    def light(color: _int64) : self { options.light = color & 0xFFFFFFFF; return self; }
+    def light(color: long) : self { options.light = color & 0xFFFFFFFF; return self; }
     /** the size of the text in pixels (20) */
-    def font_size(pixels: _int64) : self { at_least(pixels, 1, "the font size"); options.font_size = pixels; return self; }
+    def font_size(pixels: long) : self { at_least(pixels, 1, "the font size"); options.font_size = pixels; return self; }
     /** the font family the SVG names ("monospace"); the PNG draws its own bitmap font */
     def font(family: string) : self { options.font = family; return self; }
     /** bold text */
     def bold() : self { options.bold = true; return self; }
     /** the space between the bars and the text in pixels (2) */
-    def text_margin(pixels: _int64) : self { at_least(pixels, 0, "the text margin"); options.text_margin = pixels; return self; }
+    def text_margin(pixels: long) : self { at_least(pixels, 0, "the text margin"); options.text_margin = pixels; return self; }
     /** print `words` instead of the data (EAN and UPC split it around their guards as they split the digits) */
     def text(words: string) : self { options.text = words; return self; }
     /** print no text */
@@ -198,7 +198,7 @@ class barcode {
     }
 
     /** `modules` modules of space (each `scale` pixels) before what comes next, as JsBarcode's blank() */
-    def gap(modules: _int64) : self {
+    def gap(modules: long) : self {
         if(modules < 0) { refuse("the gap is 0 modules or more, not " + modules); }
         links.add(new barcode_link(null, modules));
         return self;
@@ -245,7 +245,7 @@ class barcode {
     }
 
     /** the barcode as the bytes of a PNG file (written by std.image, which needs the VM's native library) */
-    def to_png() : _int8[] {
+    def to_png() : char[] {
         return to_image().to_png();
     }
 
@@ -258,9 +258,9 @@ class barcode {
 /** what `then` or `gap` put beside a barcode: another barcode, or (when it is null) `gap` modules of space */
 class barcode_link {
     other : barcode?;
-    gap : _int64;
+    gap : long;
 
-    barcode_link(other: barcode?, gap: _int64) {
+    barcode_link(other: barcode?, gap: long) {
         self->other = other;
         self->gap = gap;
     }

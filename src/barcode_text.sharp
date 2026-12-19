@@ -5,15 +5,15 @@ mod barcode;
  */
 class barcode_text {
     /** the bytes of `text` as numbers 0 to 255 (a text is UTF-8, so a character outside ASCII is two or more) */
-    static def codes_of(text: string) : _int64[] {
-        raw : _int8[] = text.get_elements() ?: new _int8[0];
-        made := new _int64[sizeof(raw)];
-        for(i : _int64 = 0; i < sizeof(raw); i++) { made[i] = raw[i] & 255; }
+    static def codes_of(text: string) : long[] {
+        raw : char[] = text.get_elements() ?: new char[0];
+        made := new long[sizeof(raw)];
+        for(i : long = 0; i < sizeof(raw); i++) { made[i] = raw[i] & 255; }
         return made;
     }
 
     /** a text of the characters with these codes (0 to 255, one byte each) */
-    static def text_of(codes: list<_int64>) : string {
+    static def text_of(codes: list<long>) : string {
         made := new string_builder();
         foreach(code in codes) { made.append_char(code); }
         return made.build();
@@ -28,33 +28,33 @@ class barcode_text {
     }
 
     /** the digit at `at` as a number */
-    static def digit(text: string, at: _int64) : _int64 {
-        return text.at(at).value - 48;
+    static def digit(text: string, at: long) : long {
+        return text.at(at) - 48;
     }
 
     /**
      * the character of `text` that starts at byte `at`, written for a message: itself in quotes when it is printable, a name
      * for a tab, a line feed, a carriage return, else its code ("the control character 7"); a character outside ASCII whole
      */
-    static def shown(text: string, at: _int64) : string {
+    static def shown(text: string, at: long) : string {
         codes := codes_of(text);
-        c : _int64 = codes[at];
+        c : long = codes[at];
         if(c >= 32 && c < 127) { return "\"" + text.substring(at, at + 1) + "\""; }
         if(c == 9) { return "a tab"; }
         if(c == 10) { return "a line feed"; }
         if(c == 13) { return "a carriage return"; }
         if(c < 32 || c == 127) { return "the control character " + c; }
         if(c < 192) { return "the byte " + c; }
-        end : _int64 = at + 1;
+        end : long = at + 1;
         while(end < sizeof(codes) && codes[end] >= 128 && codes[end] < 192) { end++; }
         return "\"" + text.substring(at, end) + "\"";
     }
 
     /** the 1-based place of the character starting at byte `at`, counted in characters (not bytes) */
-    static def place(text: string, at: _int64) : _int64 {
+    static def place(text: string, at: long) : long {
         codes := codes_of(text);
-        n : _int64 = 0;
-        for(i : _int64 = 0; i <= at && i < sizeof(codes); i++) {
+        n : long = 0;
+        for(i : long = 0; i <= at && i < sizeof(codes); i++) {
             if(codes[i] < 128 || codes[i] >= 192) { n++; }
         }
         return n;
@@ -75,17 +75,17 @@ class barcode_text {
         return made.build();
     }
 
-    private static def hex2(value: _int64) : string {
+    private static def hex2(value: long) : string {
         digits : string = "0123456789ABCDEF";
         return "" + digits.at(value / 16) + digits.at(value % 16);
     }
 
     /** JavaScript's `text.substr(from, count)`: the characters from `from`, at most `count`, "" past the end */
-    static def substr(text: string, from: _int64, count: _int64) : string {
-        size : _int64 = text.size();
-        start : _int64 = from < 0 ? 0 : from;
+    static def substr(text: string, from: long, count: long) : string {
+        size : long = text.size();
+        start : long = from < 0 ? 0 : from;
         if(start >= size || count <= 0) { return ""; }
-        end : _int64 = start + count;
+        end : long = start + count;
         if(end > size) { end = size; }
         return text.substring(start, end);
     }
@@ -101,7 +101,7 @@ class barcode_text {
     static def require_digits(name: string, input: string) {
         if(input.size() == 0) { refuse(name, input, "there are no digits"); }
         codes := codes_of(input);
-        for(i : _int64 = 0; i < sizeof(codes); i++) {
+        for(i : long = 0; i < sizeof(codes); i++) {
             if(codes[i] < 48 || codes[i] > 57) {
                 refuse(name, input, "only digits can be encoded, and character " + place(input, i) + " is " + shown(input, i));
             }

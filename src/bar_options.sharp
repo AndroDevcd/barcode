@@ -22,22 +22,22 @@ mod barcode;
  *     last_char       a character printed after an EAN-13 ("" for none)     `lastChar`
  */
 class bar_options {
-    scale : _int64 = 2;
-    height : decimal = 100;
-    margin_top : _int64 = 10;
-    margin_bottom : _int64 = 10;
-    margin_left : _int64 = 10;
-    margin_right : _int64 = 10;
-    dark : _int64 = 0x000000FF;
-    light : _int64 = 0xFFFFFFFF;
+    scale : long = 2;
+    height : double = 100;
+    margin_top : long = 10;
+    margin_bottom : long = 10;
+    margin_left : long = 10;
+    margin_right : long = 10;
+    dark : long = 0x000000FF;
+    light : long = 0xFFFFFFFF;
     show_text : bool = true;
     text : string = "";
     text_on_top : bool = false;
     align : bar_text_align = bar_text_align.center;
     font : string = "monospace";
-    font_size : _int64 = 20;
+    font_size : long = 20;
     bold : bool = false;
-    text_margin : _int64 = 2;
+    text_margin : long = 2;
     flat : bool = false;
     ean128 : bool = false;
     mod43 : bool = false;

@@ -10,9 +10,9 @@ import ( std.io, std.image )
 class bar_piece {
     part : bar_part;
     options : bar_options;
-    width : _int64 = 0;
-    height : decimal = 0;
-    padding : _int64 = 0;
+    width : long = 0;
+    height : double = 0;
+    padding : long = 0;
 
     bar_piece(part: bar_part, options: bar_options) {
         self->part = part;
@@ -42,7 +42,7 @@ class barcode_render {
     }
 
     /** the width of `text` at `font_size`, as the renderers measure it */
-    static def text_width(text: string, font_size: decimal) : decimal {
+    static def text_width(text: string, font_size: double) : double {
         return bitmap_font.width_of(text, font_size);
     }
 
@@ -50,9 +50,9 @@ class barcode_render {
     static def layout(pieces: list<bar_piece>) {
         foreach(piece in pieces) {
             o := piece.options;
-            text_width : decimal = o.show_text ? text_width(piece.part.text, o.font_size) : 0;
-            bar_width : decimal = piece.part.bars.size() * o.scale;
-            widest : decimal = text_width > bar_width ? text_width : bar_width;
+            text_width : double = o.show_text ? text_width(piece.part.text, o.font_size) : 0;
+            bar_width : double = piece.part.bars.size() * o.scale;
+            widest : double = text_width > bar_width ? text_width : bar_width;
             piece.width = ceil_of(widest);
             piece.height = o.height + (o.show_text && piece.part.text.size() > 0 ? o.font_size + o.text_margin : 0) + o.margin_top + o.margin_bottom;
             piece.padding = 0;
@@ -67,47 +67,47 @@ class barcode_render {
     }
 
     /** the width of the whole drawing: the pieces and the page's left and right margins */
-    static def total_width(pieces: list<bar_piece>, page: bar_options) : _int64 {
-        total : _int64 = page.margin_left + page.margin_right;
+    static def total_width(pieces: list<bar_piece>, page: bar_options) : long {
+        total : long = page.margin_left + page.margin_right;
         foreach(piece in pieces) { total += piece.width; }
         return total;
     }
 
     /** the height of the whole drawing: the tallest piece */
-    static def total_height(pieces: list<bar_piece>) : decimal {
-        tallest : decimal = 0;
+    static def total_height(pieces: list<bar_piece>) : double {
+        tallest : double = 0;
         foreach(piece in pieces) { if(piece.height > tallest) { tallest = piece.height; } }
         return tallest;
     }
 
-    private static def ceil_of(value: decimal) : _int64 {
-        whole : _int64 = floor_of(value);
-        return (whole as decimal) < value ? whole + 1 : whole;
+    private static def ceil_of(value: double) : long {
+        whole : long = floor_of(value);
+        return (whole as double) < value ? whole + 1 : whole;
     }
 
-    private static def floor_of(value: decimal) : _int64 {
-        whole : _int64 = value as _int64;
-        if((whole as decimal) > value) { whole--; }
+    private static def floor_of(value: double) : long {
+        whole : long = value as long;
+        if((whole as double) > value) { whole--; }
         return whole;
     }
 
     /** a number as SVG writes it: 12, 12.5 */
-    static def number(value: decimal) : string {
+    static def number(value: double) : string {
         return "" + value;
     }
 
-    private static def hex2(value: _int64) : string {
+    private static def hex2(value: long) : string {
         digits : string = "0123456789abcdef";
         return "" + digits.at(value / 16) + digits.at(value % 16);
     }
 
     /** the RGBA colour as the attribute `name` of an SVG element: `name="#rrggbb"`, and `name-opacity="0.5"` below 255 */
-    static def color_attribute(name: string, color: _int64) : string {
+    static def color_attribute(name: string, color: long) : string {
         made : string = name + "=\"#" + hex2((color >> 24) & 255) + hex2((color >> 16) & 255) + hex2((color >> 8) & 255) + "\"";
-        alpha : _int64 = color & 255;
+        alpha : long = color & 255;
         if(alpha < 255) {
-            thousandths : _int64 = (alpha * 1000 * 2 + 255) / (255 * 2);
-            made = made + " " + name + "-opacity=\"" + number((thousandths as decimal) / 1000) + "\"";
+            thousandths : long = (alpha * 1000 * 2 + 255) / (255 * 2);
+            made = made + " " + name + "-opacity=\"" + number((thousandths as double) / 1000) + "\"";
         }
         return made;
     }
@@ -125,7 +125,7 @@ class barcode_render {
         return made.build();
     }
 
-    private static def rect(into: string_builder, x: decimal, y: decimal, width: decimal, height: decimal) {
+    private static def rect(into: string_builder, x: double, y: double, width: double, height: double) {
         into.append("<rect x=\"").append(number(x)).append("\" y=\"").append(number(y))
             .append("\" width=\"").append(number(width)).append("\" height=\"").append(number(height)).append("\"/>");
     }
@@ -137,8 +137,8 @@ class barcode_render {
      */
     static def svg(pieces: list<bar_piece>, page: bar_options) : string {
         layout(pieces);
-        width : _int64 = total_width(pieces, page);
-        height : decimal = total_height(pieces);
+        width : long = total_width(pieces, page);
+        height : double = total_height(pieces);
         made := new string_builder();
         made.append("<svg width=\"").append("" + width).append("px\" height=\"").append(number(height))
             .append("px\" x=\"0px\" y=\"0px\" viewBox=\"0 0 ").append("" + width).append(" ").append(number(height))
@@ -147,16 +147,16 @@ class barcode_render {
             made.append("<rect x=\"0\" y=\"0\" width=\"").append("" + width).append("\" height=\"").append(number(height))
                 .append("\" ").append(color_attribute("fill", page.light)).append("/>");
         }
-        x : _int64 = page.margin_left;
+        x : long = page.margin_left;
         foreach(piece in pieces) {
             o := piece.options;
             made.append("<g transform=\"translate(").append("" + x).append(", ").append("" + o.margin_top).append(")\" ")
                 .append(color_attribute("fill", o.dark)).append(">");
-            y_from : decimal = o.text_on_top ? o.font_size + o.text_margin : 0;
+            y_from : double = o.text_on_top ? o.font_size + o.text_margin : 0;
             bars : string = piece.part.bars;
-            run : _int64 = 0;
-            for(b : _int64 = 0; b <= bars.size(); b++) {
-                if(b < bars.size() && bars.at(b).value == 49) {
+            run : long = 0;
+            for(b : long = 0; b <= bars.size(); b++) {
+                if(b < bars.size() && bars.at(b) == 49) {
                     run++;
                 } else if(run > 0) {
                     rect(made, (b - run) * o.scale + piece.padding, y_from, run * o.scale, o.height);
@@ -164,9 +164,9 @@ class barcode_render {
                 }
             }
             if(o.show_text && piece.part.text.size() > 0) {
-                text_y : decimal = o.text_on_top ? o.font_size - o.text_margin : o.height + o.text_margin + o.font_size;
+                text_y : double = o.text_on_top ? o.font_size - o.text_margin : o.height + o.text_margin + o.font_size;
                 anchor : string = "middle";
-                text_x : decimal = (piece.width as decimal) / 2;
+                text_x : double = (piece.width as double) / 2;
                 if(o.align == bar_text_align.left || piece.padding > 0) { anchor = "start"; text_x = 0; }
                 else if(o.align == bar_text_align.right) { anchor = "end"; text_x = piece.width - 1; }
                 made.append("<text font-family=\"").append(escaped(o.font)).append("\" font-size=\"").append("" + o.font_size).append("\"");
@@ -185,12 +185,12 @@ class barcode_render {
      * fills a rectangle of `picture` with `color` (0xRRGGBBAA) blended over what is there; the parts outside the picture are
      * left out
      */
-    static def fill(picture: image, x: _int64, y: _int64, width: _int64, height: _int64, color: _int64) {
-        alpha : _int64 = color & 255;
+    static def fill(picture: image, x: long, y: long, width: long, height: long, color: long) {
+        alpha : long = color & 255;
         if(alpha == 0) { return; }
-        for(row : _int64 = y; row < y + height; row++) {
+        for(row : long = y; row < y + height; row++) {
             if(row < 0 || row >= picture.height) { continue; }
-            for(column : _int64 = x; column < x + width; column++) {
+            for(column : long = x; column < x + width; column++) {
                 if(column < 0 || column >= picture.width) { continue; }
                 if(alpha == 255) { picture.put(column, row, color); }
                 else { picture.put(column, row, blend(picture.pixel(column, row), color)); }
@@ -199,16 +199,16 @@ class barcode_render {
     }
 
     /** `color` laid over `under` (both 0xRRGGBBAA), the way a canvas paints */
-    static def blend(under: _int64, color: _int64) : _int64 {
-        a : _int64 = color & 255;
-        b : _int64 = under & 255;
-        out_a : _int64 = a + b * (255 - a) / 255;
+    static def blend(under: long, color: long) : long {
+        a : long = color & 255;
+        b : long = under & 255;
+        out_a : long = a + b * (255 - a) / 255;
         if(out_a == 0) { return 0; }
-        made : _int64 = 0;
-        for(shift : _int64 = 24; shift >= 8; shift -= 8) {
-            top : _int64 = (color >> shift) & 255;
-            bottom : _int64 = (under >> shift) & 255;
-            channel : _int64 = (top * a + bottom * b * (255 - a) / 255) / out_a;
+        made : long = 0;
+        for(shift : long = 24; shift >= 8; shift -= 8) {
+            top : long = (color >> shift) & 255;
+            bottom : long = (under >> shift) & 255;
+            channel : long = (top * a + bottom * b * (255 - a) / 255) / out_a;
             made = made | (channel << shift);
         }
         return made | out_a;
@@ -220,26 +220,26 @@ class barcode_render {
      */
     static def picture(pieces: list<bar_piece>, page: bar_options) : image {
         layout(pieces);
-        width : _int64 = total_width(pieces, page);
-        height : _int64 = ceil_of(total_height(pieces));
+        width : long = total_width(pieces, page);
+        height : long = ceil_of(total_height(pieces));
         made := new image(width < 1 ? 1 : width, height < 1 ? 1 : height);
         fill(made, 0, 0, made.width, made.height, page.light);
-        x : _int64 = page.margin_left;
+        x : long = page.margin_left;
         foreach(piece in pieces) {
             o := piece.options;
-            y_from : decimal = o.margin_top + (o.text_on_top ? o.font_size + o.text_margin : 0);
-            top : _int64 = bitmap_font.round_of(y_from);
-            bottom : _int64 = bitmap_font.round_of(y_from + o.height);
+            y_from : double = o.margin_top + (o.text_on_top ? o.font_size + o.text_margin : 0);
+            top : long = bitmap_font.round_of(y_from);
+            bottom : long = bitmap_font.round_of(y_from + o.height);
             bars : string = piece.part.bars;
-            for(b : _int64 = 0; b < bars.size(); b++) {
-                if(bars.at(b).value == 49) {
+            for(b : long = 0; b < bars.size(); b++) {
+                if(bars.at(b) == 49) {
                     fill(made, x + b * o.scale + piece.padding, top, o.scale, bottom - top, o.dark);
                 }
             }
             if(o.show_text && piece.part.text.size() > 0) {
-                baseline : decimal = o.text_on_top ? o.margin_top + o.font_size - o.text_margin : o.height + o.text_margin + o.margin_top + o.font_size;
-                text_width : decimal = text_width(piece.part.text, o.font_size);
-                left : decimal = x + (piece.width as decimal) / 2 - text_width / 2;
+                baseline : double = o.text_on_top ? o.margin_top + o.font_size - o.text_margin : o.height + o.text_margin + o.margin_top + o.font_size;
+                text_width : double = text_width(piece.part.text, o.font_size);
+                left : double = x + (piece.width as double) / 2 - text_width / 2;
                 if(o.align == bar_text_align.left || piece.padding > 0) { left = x; }
                 else if(o.align == bar_text_align.right) { left = x + piece.width - 1 - text_width; }
                 bitmap_font.draw(made, piece.part.text, left, baseline, o.font_size, o.dark, o.bold);

@@ -80,8 +80,8 @@ tests "barcode.code128" {
 }
 
 /** the characters of a text as codes in a list */
-def codes(text: string) : list<_int64> {
-    made := new list<_int64>();
+def codes(text: string) : list<long> {
+    made := new list<long>();
     foreach(c in barcode_text.codes_of(text)) { made.add(c); }
     return made;
 }

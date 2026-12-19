@@ -15,9 +15,9 @@ class itf_encoder {
     };
 
     /** the check digit of an ITF-14 from its first 13 digits */
-    static def itf14_check_digit(number: string) : _int64 {
-        sum : _int64 = 0;
-        for(i : _int64 = 0; i < 13; i++) { sum += barcode_text.digit(number, i) * (3 - (i % 2) * 2); }
+    static def itf14_check_digit(number: string) : long {
+        sum : long = 0;
+        for(i : long = 0; i < 13; i++) { sum += barcode_text.digit(number, i) * (3 - (i % 2) * 2); }
         return (sum + 9) / 10 * 10 - sum;
     }
 
@@ -33,20 +33,20 @@ class itf_encoder {
         barcode_text.require_digits("ITF-14", input);
         if(input.size() == 13) { return input + itf14_check_digit(input); }
         if(input.size() != 14) { barcode_text.refuse("ITF-14", input, "it takes 13 digits (the check digit is added) or 14, not " + input.size()); }
-        expected : _int64 = itf14_check_digit(input);
-        given : _int64 = barcode_text.digit(input, 13);
+        expected : long = itf14_check_digit(input);
+        given : long = barcode_text.digit(input, 13);
         if(expected != given) { barcode_text.refuse("ITF-14", input, "the check digit is " + expected + ", not " + given); }
         return input;
     }
 
     /** the modules of a pair of digits: the first one's elements as bars, the second one's as the spaces between */
-    static def encode_pair(first: _int64, second: _int64) : string {
+    static def encode_pair(first: long, second: long) : string {
         bars : string = binaries[first];
         spaces : string = binaries[second];
         made := new string_builder();
-        for(i : _int64 = 0; i < 5; i++) {
-            made.append(bars.at(i).value == 49 ? "111" : "1");
-            made.append(spaces.at(i).value == 49 ? "000" : "0");
+        for(i : long = 0; i < 5; i++) {
+            made.append(bars.at(i) == 49 ? "111" : "1");
+            made.append(spaces.at(i) == 49 ? "000" : "0");
         }
         return made.build();
     }
@@ -55,7 +55,7 @@ class itf_encoder {
     static def encode(kind: symbology, data: string, options: bar_options) : barcode_symbol {
         made := new string_builder();
         made.append("1010");
-        for(i : _int64 = 0; i + 1 < data.size(); i += 2) {
+        for(i : long = 0; i + 1 < data.size(); i += 2) {
             made.append(encode_pair(barcode_text.digit(data, i), barcode_text.digit(data, i + 1)));
         }
         made.append("11101");
@@ -77,11 +77,11 @@ class itf_encoder {
  */
 class msi_encoder {
     /** the modulo 10 (Luhn) check digit of a number */
-    static def mod10(number: string) : _int64 {
-        sum : _int64 = 0;
-        size : _int64 = number.size();
-        for(i : _int64 = 0; i < size; i++) {
-            n : _int64 = barcode_text.digit(number, i);
+    static def mod10(number: string) : long {
+        sum : long = 0;
+        size : long = number.size();
+        for(i : long = 0; i < size; i++) {
+            n : long = barcode_text.digit(number, i);
             if((i + size) % 2 == 0) { sum += n; }
             else { sum += (n * 2) % 10 + (n * 2) / 10; }
         }
@@ -89,10 +89,10 @@ class msi_encoder {
     }
 
     /** the modulo 11 check value of a number, weights 2 to 7 from the right; 10 is written as the two digits "10" */
-    static def mod11(number: string) : _int64 {
-        sum : _int64 = 0;
-        size : _int64 = number.size();
-        for(i : _int64 = 0; i < size; i++) {
+    static def mod11(number: string) : long {
+        sum : long = 0;
+        size : long = number.size();
+        for(i : long = 0; i < size; i++) {
             sum += (2 + i % 6) * barcode_text.digit(number, size - 1 - i);
         }
         return (11 - sum % 11) % 11;
@@ -114,9 +114,9 @@ class msi_encoder {
     static def encode(kind: symbology, data: string, options: bar_options) : barcode_symbol {
         made := new string_builder();
         made.append("110");
-        for(i : _int64 = 0; i < data.size(); i++) {
-            d : _int64 = barcode_text.digit(data, i);
-            for(bit : _int64 = 3; bit >= 0; bit--) {
+        for(i : long = 0; i < data.size(); i++) {
+            d : long = barcode_text.digit(data, i);
+            for(bit : long = 3; bit >= 0; bit--) {
                 made.append(((d >> bit) & 1) == 1 ? "110" : "100");
             }
         }
@@ -141,12 +141,12 @@ class codabar_encoder {
         "1011001001", "1001001011", "1010010011", "1010011001"
     };
 
-    private static def index_of(c: _int64) : _int64 {
-        for(i : _int64 = 0; i < characters.size(); i++) { if(characters.at(i).value == c) { return i; } }
+    private static def index_of(c: long) : long {
+        for(i : long = 0; i < characters.size(); i++) { if(characters.at(i) == c) { return i; } }
         return 0 - 1;
     }
 
-    private static def is_letter(c: _int64) : bool { return c >= 65 && c <= 68; }
+    private static def is_letter(c: long) : bool { return c >= 65 && c <= 68; }
 
     /**
      * a Codabar's data: the text in capitals with its start and stop letters; a text of only digits and signs gets A at both
@@ -158,7 +158,7 @@ class codabar_encoder {
         foreach(c in codes) { if(index_of(c) < 0 || index_of(c) >= 16) { plain = false; } }
         data : string = plain ? "A" + input + "A" : io_strings.to_upper(input);
         codes = barcode_text.codes_of(data);
-        for(i : _int64 = 0; i < sizeof(codes); i++) {
+        for(i : long = 0; i < sizeof(codes); i++) {
             if(index_of(codes[i]) < 0) {
                 barcode_text.refuse("Codabar", input, "it holds digits and - $ : / . + between start and stop letters A to D, and character "
                     + barcode_text.place(data, i) + " is " + barcode_text.shown(data, i));
@@ -167,7 +167,7 @@ class codabar_encoder {
         if(sizeof(codes) < 3 || !is_letter(codes[0]) || !is_letter(codes[sizeof(codes) - 1])) {
             barcode_text.refuse("Codabar", input, "it starts and ends with one of the letters A to D (or has neither, and gets A at both ends), with something between");
         }
-        for(i : _int64 = 1; i < sizeof(codes) - 1; i++) {
+        for(i : long = 1; i < sizeof(codes) - 1; i++) {
             if(is_letter(codes[i])) {
                 barcode_text.refuse("Codabar", input, "the letters A to D are the start and stop, and character " + barcode_text.place(data, i) + " is a letter in the middle");
             }
@@ -179,8 +179,8 @@ class codabar_encoder {
     static def encode(data: string, options: bar_options) : barcode_symbol {
         codes := barcode_text.codes_of(data);
         made := new string_builder();
-        printed := new list<_int64>();
-        for(i : _int64 = 0; i < sizeof(codes); i++) {
+        printed := new list<long>();
+        for(i : long = 0; i < sizeof(codes); i++) {
             made.append(encodings[index_of(codes[i])]);
             if(i != sizeof(codes) - 1) { made.append("0"); }
             if(!is_letter(codes[i])) { printed.add(codes[i]); }
@@ -209,7 +209,7 @@ class pharmacode_encoder {
 
     /** the barcode of a checked number */
     static def encode(data: string, options: bar_options) : barcode_symbol {
-        z : _int64 = io_strings.parse_number(data) as _int64;
+        z : long = io_strings.parse_number(data) as long;
         result : string = "";
         while(z != 0) {
             if(z % 2 == 0) { result = "11100" + result; z = (z - 2) / 2; }

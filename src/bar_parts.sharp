@@ -25,9 +25,9 @@ class bar_part {
     /** the text printed with this piece ("" for none) */
     text : string;
     /** the height of the bars in pixels when this piece has its own (the guard bars of EAN and UPC), else below 0 */
-    height : decimal = 0 - 1;
+    height : double = 0 - 1;
     /** the font size in pixels when this piece has its own (EAN and UPC keep the digits between their guards), else below 0 */
-    font_size : _int64 = 0 - 1;
+    font_size : long = 0 - 1;
     /** where its text sits, when this piece says (the number system and check digits beside a UPC-A) */
     align : bar_text_align = bar_text_align.inherit;
 
@@ -37,13 +37,13 @@ class bar_part {
     }
 
     /** this piece with its own bar height */
-    def tall(pixels: decimal) : self {
+    def tall(pixels: double) : self {
         height = pixels;
         return self;
     }
 
     /** this piece with its own font size */
-    def sized(pixels: _int64) : self {
+    def sized(pixels: long) : self {
         font_size = pixels;
         return self;
     }
@@ -73,19 +73,19 @@ class bar_pattern {
     }
 
     /** the number of modules */
-    def size() : _int64 {
+    def size() : long {
         return modules.size();
     }
 
     /** true when module `i` (0 at the left) is a dark bar module */
-    def dark(i: _int64) : bool {
-        return modules.at(i).value == 49;
+    def dark(i: long) : bool {
+        return modules.at(i) == 49;
     }
 
     /** the modules as booleans, true for dark, for a drawing loop */
     def to_array() : bool[] {
         made := new bool[modules.size()];
-        for(i : _int64 = 0; i < modules.size(); i++) { made[i] = modules.at(i).value == 49; }
+        for(i : long = 0; i < modules.size(); i++) { made[i] = modules.at(i) == 49; }
         return made;
     }
 

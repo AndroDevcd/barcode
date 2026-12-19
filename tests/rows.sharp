@@ -52,10 +52,10 @@ def guarded_bars(made: barcode) : string {
     all := new string_builder();
     foreach(part in made.encode().parts) { all.append(part.bars); }
     joined : string = all.build();
-    first : _int64 = 0;
-    last : _int64 = joined.size();
-    while(first < last && joined.at(first).value == 48) { first++; }
-    while(last > first && joined.at(last - 1).value == 48) { last--; }
+    first : long = 0;
+    last : long = joined.size();
+    while(first < last && joined.at(first) == 48) { first++; }
+    while(last > first && joined.at(last - 1) == 48) { last--; }
     return joined.substring(first, last);
 }
 
@@ -88,6 +88,6 @@ def refused(kind: symbology, inputs: string[]) : string {
 }
 
 /** a text of one character, by its code */
-def chr(code: _int64) : string {
+def chr(code: long) : string {
     return character.to_string(code);
 }

@@ -24,19 +24,19 @@ class code128_encoder {
     /** FNC3, the reader initialisation character (JsBarcode's character 201) */
     static fnc3 : string = character.to_string(201);
 
-    private static set_a : _int64 = 0;
-    private static set_b : _int64 = 1;
-    private static set_c : _int64 = 2;
-    private static shift : _int64 = 98;
-    private static modulo : _int64 = 103;
-    private static stop : _int64 = 106;
-    private static fnc1_code : _int64 = 207;
-    private static start_a : _int64 = 208;
-    private static start_b : _int64 = 209;
-    private static start_c : _int64 = 210;
+    private static set_a : long = 0;
+    private static set_b : long = 1;
+    private static set_c : long = 2;
+    private static shift : long = 98;
+    private static modulo : long = 103;
+    private static stop : long = 106;
+    private static fnc1_code : long = 207;
+    private static start_a : long = 208;
+    private static start_b : long = 209;
+    private static start_c : long = 210;
 
     /** the 107 symbols, 103 data symbols, the three starts and the stop, as their modules */
-    private static bars : _int64[] = new _int64[] {
+    private static bars : long[] = new long[] {
         11011001100, 11001101100, 11001100110, 10010011000, 10010001100,
         10001001100, 10011001000, 10011000100, 10001100100, 11001001000,
         11001000100, 11000100100, 10110011100, 10011011100, 10011001110,
@@ -62,34 +62,34 @@ class code128_encoder {
     };
 
     /** the modules of symbol `index`, "" past the table (as JsBarcode's getBar) */
-    static def symbol(index: _int64) : string {
+    static def symbol(index: long) : string {
         if(index < 0 || index >= sizeof(bars)) { return ""; }
         return "" + bars[index];
     }
 
     // the code sets, as JsBarcode's A_CHARS, B_CHARS and the digits of C_CHARS
-    static def in_a(c: _int64) : bool { return (c >= 0 && c <= 95) || (c >= 200 && c <= 207); }
-    static def in_b(c: _int64) : bool { return (c >= 32 && c <= 127) || (c >= 200 && c <= 207); }
-    private static def is_digit(c: _int64) : bool { return c >= 48 && c <= 57; }
+    static def in_a(c: long) : bool { return (c >= 0 && c <= 95) || (c >= 200 && c <= 207); }
+    static def in_b(c: long) : bool { return (c >= 32 && c <= 127) || (c >= 200 && c <= 207); }
+    private static def is_digit(c: long) : bool { return c >= 48 && c <= 57; }
 
     /** how many characters at the start of `s` (from `from`) set A holds */
-    private static def run_a(s: list<_int64>, from: _int64) : _int64 {
-        n : _int64 = 0;
+    private static def run_a(s: list<long>, from: long) : long {
+        n : long = 0;
         while(from + n < s.size() && in_a(s.at(from + n))) { n++; }
         return n;
     }
 
-    private static def run_b(s: list<_int64>, from: _int64) : _int64 {
-        n : _int64 = 0;
+    private static def run_b(s: list<long>, from: long) : long {
+        n : long = 0;
         while(from + n < s.size() && in_b(s.at(from + n))) { n++; }
         return n;
     }
 
     /** the length of JsBarcode's match of `(\xCF*[0-9]{2}\xCF*)*` at `from`: pairs of digits, FNC1s around them */
-    private static def run_c(s: list<_int64>, from: _int64) : _int64 {
-        at : _int64 = from;
+    private static def run_c(s: list<long>, from: long) : long {
+        at : long = from;
         while(true) {
-            j : _int64 = at;
+            j : long = at;
             while(j < s.size() && s.at(j) == fnc1_code) { j++; }
             if(j + 1 < s.size() && is_digit(s.at(j)) && is_digit(s.at(j + 1))) {
                 j += 2;
@@ -102,17 +102,17 @@ class code128_encoder {
         return at - from;
     }
 
-    private static def copy_range(s: list<_int64>, from: _int64, to: _int64, into: list<_int64>) {
-        for(i : _int64 = from; i < to; i++) { into.add(s.at(i)); }
+    private static def copy_range(s: list<long>, from: long, to: long, into: list<long>) {
+        for(i : long = from; i < to; i++) { into.add(s.at(i)); }
     }
 
     /** JsBarcode's autoSelectFromAB: the text from `from` in set A or B, up to a run of digits worth set C */
-    private static def from_ab(s: list<_int64>, from: _int64, is_a: bool, into: list<_int64>) {
+    private static def from_ab(s: list<long>, from: long, is_a: bool, into: list<long>) {
         // the shortest stretch of the set followed by an even run of four or more digits that ends the text or a non-digit
-        for(k : _int64 = 1; from + k <= s.size(); k++) {
-            c : _int64 = s.at(from + k - 1);
+        for(k : long = 1; from + k <= s.size(); k++) {
+            c : long = s.at(from + k - 1);
             if(!(is_a ? in_a(c) : in_b(c))) { break; }
-            digits : _int64 = 0;
+            digits : long = 0;
             while(from + k + digits < s.size() && is_digit(s.at(from + k + digits))) { digits++; }
             if(digits >= 4 && digits % 2 == 0) {
                 copy_range(s, from, from + k, into);
@@ -121,7 +121,7 @@ class code128_encoder {
                 return;
             }
         }
-        run : _int64 = is_a ? run_a(s, from) : run_b(s, from);
+        run : long = is_a ? run_a(s, from) : run_b(s, from);
         copy_range(s, from, from + run, into);
         if(from + run == s.size()) { return; }
         into.add(is_a ? 205 : 206);
@@ -129,11 +129,11 @@ class code128_encoder {
     }
 
     /** JsBarcode's autoSelectFromC: pairs of digits, then A or B by the longer stretch */
-    private static def from_c(s: list<_int64>, from: _int64, into: list<_int64>) {
-        run : _int64 = run_c(s, from);
+    private static def from_c(s: list<long>, from: long, into: list<long>) {
+        run : long = run_c(s, from);
         copy_range(s, from, from + run, into);
         if(from + run == s.size()) { return; }
-        rest : _int64 = from + run;
+        rest : long = from + run;
         is_a : bool = run_a(s, rest) >= run_b(s, rest);
         into.add(is_a ? 206 : 205);
         from_ab(s, rest, is_a, into);
@@ -143,8 +143,8 @@ class code128_encoder {
      * the text with the code sets chosen (JsBarcode's auto.js): a start character (208, 209 or 210) and the text with the
      * switch characters (204 to C, 205 to B, 206 to A) and SHIFTs (203) put in
      */
-    static def choose_sets(text: list<_int64>) : list<_int64> {
-        made := new list<_int64>();
+    static def choose_sets(text: list<long>) : list<long> {
+        made := new list<long>();
         if(run_c(text, 0) >= 2) {
             made.add(start_c);
             from_c(text, 0, made);
@@ -154,11 +154,11 @@ class code128_encoder {
             from_ab(text, 0, is_a, made);
         }
         // the first single character between two switches becomes a SHIFT and that character
-        for(i : _int64 = 0; i + 2 < made.size(); i++) {
-            first : _int64 = made.at(i);
-            third : _int64 = made.at(i + 2);
+        for(i : long = 0; i + 2 < made.size(); i++) {
+            first : long = made.at(i);
+            third : long = made.at(i + 2);
             if((first == 205 || first == 206) && (third == 205 || third == 206)) {
-                kept : _int64 = made.at(i + 1);
+                kept : long = made.at(i + 1);
                 made.remove_at(i + 2);
                 made.remove_at(i + 1);
                 made.remove_at(i);
@@ -184,14 +184,14 @@ class code128_encoder {
      * checks `text` for the variant `kind` (code128, code128a, code128b or code128c) and returns it with its start character
      * and, for code128, the chosen sets; throws barcode_exception with what is wrong
      */
-    static def prepare(kind: symbology, text: string) : list<_int64> {
+    static def prepare(kind: symbology, text: string) : list<long> {
         name : string = name_of(kind);
         codes := barcode_text.codes_of(text);
         if(sizeof(codes) == 0) { barcode_text.refuse(name, text, "there is nothing to encode"); }
-        given := new list<_int64>();
+        given := new list<long>();
         foreach(c in codes) { given.add(c); }
-        for(i : _int64 = 0; i < sizeof(codes); i++) {
-            c : _int64 = codes[i];
+        for(i : long = 0; i < sizeof(codes); i++) {
+            c : long = codes[i];
             ok : bool = true;
             what : string = "";
             when(kind) {
@@ -204,7 +204,7 @@ class code128_encoder {
                 barcode_text.refuse(name, text, what + ", and character " + barcode_text.place(text, i) + " is " + barcode_text.shown(text, i));
             }
         }
-        made := new list<_int64>();
+        made := new list<long>();
         when(kind) {
             symbology.code128a -> { made.add(start_a); made.add_all(given); }
             symbology.code128b -> { made.add(start_b); made.add_all(given); }
@@ -224,19 +224,19 @@ class code128_encoder {
      * the modules of a prepared text (start character first): the start symbol, the symbols of the text, the check symbol and
      * the stop symbol; `ean128` puts an FNC1 after the start (GS1-128). JsBarcode's CODE128.encode.
      */
-    static def encode(prepared: list<_int64>, ean128: bool) : string {
-        bytes := new list<_int64>();
-        for(i : _int64 = 1; i < prepared.size(); i++) { bytes.add(prepared.at(i)); }
-        start_index : _int64 = prepared.at(0) - 105;
-        code_set : _int64 = start_index == 103 ? set_a : start_index == 104 ? set_b : set_c;
+    static def encode(prepared: list<long>, ean128: bool) : string {
+        bytes := new list<long>();
+        for(i : long = 1; i < prepared.size(); i++) { bytes.add(prepared.at(i)); }
+        start_index : long = prepared.at(0) - 105;
+        code_set : long = start_index == 103 ? set_a : start_index == 104 ? set_b : set_c;
         if(ean128) { bytes.insert(0, fnc1_code); }
         made := new string_builder();
         made.append(symbol(start_index));
-        checksum : _int64 = 0;
-        pos : _int64 = 1;
-        at : _int64 = 0;
+        checksum : long = 0;
+        pos : long = 1;
+        at : long = 0;
         while(at < bytes.size()) {
-            index : _int64 = 0;
+            index : long = 0;
             if(bytes.at(at) >= 200) {
                 index = bytes.at(at) - 105;
                 at++;
@@ -245,13 +245,13 @@ class code128_encoder {
                 else if(index == 99) { code_set = set_c; }
                 else if((code_set == set_a || code_set == set_b) && index == shift && at < bytes.size()) {
                     // the next character is written as the other set would write it
-                    next : _int64 = bytes.at(at);
+                    next : long = bytes.at(at);
                     if(code_set == set_a) { if(next > 95) { next = next - 96; } }
                     else { if(next < 32) { next = next + 96; } }
                     bytes.put(at, next);
                 }
             } else if(code_set == set_a) {
-                c : _int64 = bytes.at(at);
+                c : long = bytes.at(at);
                 at++;
                 index = c < 32 ? c + 64 : c - 32;
             } else if(code_set == set_b) {
@@ -271,10 +271,10 @@ class code128_encoder {
     }
 
     /** the text printed under the bars: the prepared text without its start and the characters that are not printable */
-    static def display_text(prepared: list<_int64>) : string {
-        kept := new list<_int64>();
-        for(i : _int64 = 1; i < prepared.size(); i++) {
-            c : _int64 = prepared.at(i);
+    static def display_text(prepared: list<long>) : string {
+        kept := new list<long>();
+        for(i : long = 1; i < prepared.size(); i++) {
+            c : long = prepared.at(i);
             if(c >= 32 && c <= 126) { kept.add(c); }
         }
         return barcode_text.text_of(kept);

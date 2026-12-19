@@ -11,28 +11,28 @@ import ( std.testing, std.io, std.image, barcode, barcode_tests_rows )
 /** the first number after `name="` in `svg` */
 def attribute(svg: string, name: string) : string {
     key : string = name + "=\"";
-    at : _int64 = 0;
+    at : long = 0;
     while(at + key.size() <= svg.size() && svg.substring(at, at + key.size()) != key) { at++; }
     at += key.size();
-    end : _int64 = at;
-    while(end < svg.size() && svg.at(end).value != 34) { end++; }
+    end : long = at;
+    while(end < svg.size() && svg.at(end) != 34) { end++; }
     return svg.substring(at, end);
 }
 
 /** how many times `part` is in `text` */
-def count_of(text: string, part: string) : _int64 {
-    n : _int64 = 0;
-    for(at : _int64 = 0; at + part.size() <= text.size(); at++) {
+def count_of(text: string, part: string) : long {
+    n : long = 0;
+    for(at : long = 0; at + part.size() <= text.size(); at++) {
         if(text.substring(at, at + part.size()) == part) { n++; }
     }
     return n;
 }
 
 /** the number of pixels of `picture` in rows `from` to `to` (not included) whose colour is `color` */
-def pixels_of(picture: image, from: _int64, to: _int64, color: _int64) : _int64 {
-    n : _int64 = 0;
-    for(y : _int64 = from; y < to; y++) {
-        for(x : _int64 = 0; x < picture.width; x++) { if(picture.pixel(x, y) == color) { n++; } }
+def pixels_of(picture: image, from: long, to: long, color: long) : long {
+    n : long = 0;
+    for(y : long = from; y < to; y++) {
+        for(x : long = 0; x < picture.width; x++) { if(picture.pixel(x, y) == color) { n++; } }
     }
     return n;
 }
@@ -41,7 +41,7 @@ tests "barcode.rendering" {
     tests "svg" {
         test "the size is the bars, the text and the margins, as JsBarcode lays them out" {
             svg := barcode.code128("Hello").to_svg();
-            modules : _int64 = barcode.code128("Hello").bars().size();
+            modules : long = barcode.code128("Hello").bars().size();
             expect(svg.starts_with("<svg width=\"" + (modules * 2 + 20) + "px\" height=\"142px\" x=\"0px\" y=\"0px\" viewBox=\"0 0 " + (modules * 2 + 20) + " 142\""), "the opening tag");
             expect(svg.contains("<rect x=\"0\" y=\"0\" width=\"" + (modules * 2 + 20) + "\" height=\"142\" fill=\"#ffffff\"/>"), "the background");
             expect(svg.contains("<g transform=\"translate(10, 10)\" fill=\"#000000\">"), "the bars moved by the margins");
@@ -99,7 +99,7 @@ tests "barcode.rendering" {
         }
 
         test "another barcode beside it: an EAN-13 with its EAN-5 add-on" {
-            alone : _int64 = barcode.ean13("9780306406157").to_image().width;
+            alone : long = barcode.ean13("9780306406157").to_image().width;
             both := barcode.ean13("9780306406157").gap(20).then(barcode.ean5("90000").height(85).text_top().margin_top(15)).to_svg();
             expect(both.contains("translate(" + (alone - 10 + 40) + ", 15)"), "the add-on after the EAN-13 and 40 pixels of gap, its own top margin");
             expect(both.contains(">90000</text>"), "the add-on's digits");
@@ -115,9 +115,9 @@ tests "barcode.rendering" {
             expect(picture.height).should_be(142);
             expect(picture.pixel(0, 0)).should_be(0xFFFFFFFF);
             pattern := made.bars();
-            wrong : _int64 = 0;
-            for(i : _int64 = 0; i < pattern.size(); i++) {
-                expected : _int64 = pattern.dark(i) ? 0x000000FF : 0xFFFFFFFF;
+            wrong : long = 0;
+            for(i : long = 0; i < pattern.size(); i++) {
+                expected : long = pattern.dark(i) ? 0x000000FF : 0xFFFFFFFF;
                 if(picture.pixel(10 + i * 2, 50) != expected || picture.pixel(11 + i * 2, 50) != expected) { wrong++; }
             }
             expect(wrong).should_be(0);
@@ -157,9 +157,9 @@ tests "barcode.rendering" {
 
         test "the bitmap font: every printable character has ink, the width is 0.6 of the size" {
             empty := new string_builder();
-            for(c : _int64 = 33; c <= 126; c++) {
+            for(c : long = 33; c <= 126; c++) {
                 ink : bool = false;
-                for(row : _int64 = 0; row < 9; row++) { for(column : _int64 = 0; column < 5; column++) { if(bitmap_font.ink(c, column, row)) { ink = true; } } }
+                for(row : long = 0; row < 9; row++) { for(column : long = 0; column < 5; column++) { if(bitmap_font.ink(c, column, row)) { ink = true; } } }
                 if(!ink) { empty.append(" ").append(character.to_string(c)); }
             }
             expect(empty.build() == "", "characters without ink:" + empty.build());

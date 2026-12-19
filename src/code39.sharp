@@ -14,7 +14,7 @@ class code39_encoder {
     private static characters : string = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%*";
 
     /** the modules of each character as a number whose binary digits are the modules */
-    private static encodings : _int64[] = new _int64[] {
+    private static encodings : long[] = new long[] {
         20957, 29783, 23639, 30485, 20951, 29813, 23669, 20855, 29789, 23645, 29975, 23831,
         30533, 22295, 30149, 24005, 21623, 29981, 23837, 22301, 30023, 23879, 30545, 22343,
         30161, 24017, 21959, 30065, 23921, 22385, 29015, 18263, 29141, 17879, 29045, 18293,
@@ -22,17 +22,17 @@ class code39_encoder {
     };
 
     /** the value of character code `c` (0 to 43), or -1 for one Code 39 does not have */
-    static def value_of(c: _int64) : _int64 {
-        for(i : _int64 = 0; i < characters.size(); i++) {
-            if(characters.at(i).value == c) { return i; }
+    static def value_of(c: long) : long {
+        for(i : long = 0; i < characters.size(); i++) {
+            if(characters.at(i) == c) { return i; }
         }
         return 0 - 1;
     }
 
     /** the modules of the character with value `value` */
-    static def modules_of(value: _int64) : string {
-        n : _int64 = encodings[value];
-        made := new list<_int64>();
+    static def modules_of(value: long) : string {
+        n : long = encodings[value];
+        made := new list<long>();
         while(n > 0) { made.insert(0, 48 + n % 2); n = n / 2; }
         return barcode_text.text_of(made);
     }
@@ -42,7 +42,7 @@ class code39_encoder {
         if(input.size() == 0) { barcode_text.refuse("Code 39", input, "there is nothing to encode"); }
         upper : string = io_strings.to_upper(input);
         codes := barcode_text.codes_of(upper);
-        for(i : _int64 = 0; i < sizeof(codes); i++) {
+        for(i : long = 0; i < sizeof(codes); i++) {
             if(codes[i] == 42 || value_of(codes[i]) < 0) {
                 barcode_text.refuse("Code 39", input, "it holds digits, capitals and - . space $ / + %, and character "
                     + barcode_text.place(input, i) + " is " + barcode_text.shown(input, i));
@@ -53,9 +53,9 @@ class code39_encoder {
 
     /** the mod 43 check character of checked data */
     static def check_character(data: string) : string {
-        sum : _int64 = 0;
+        sum : long = 0;
         foreach(c in barcode_text.codes_of(data)) { sum += value_of(c); }
-        value : _int64 = sum % 43;
+        value : long = sum % 43;
         return characters.substring(value, value + 1);
     }
 
